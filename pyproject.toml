@@ -1,0 +1,67 @@
+[build-system]
+requires = ["setuptools>=68.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "quantprobe"
+version = "0.1.0"
+description = "Mechanistic fault localization, calibration-shift auditing, and surgical mixed-precision repair for quantized neural networks."
+readme = "README.md"
+requires-python = ">=3.10"
+license = { text = "MIT" }
+authors = [{ name = "Faisal Fayaz" }]
+keywords = [
+  "quantization",
+  "mixed-precision",
+  "llm-inference",
+  "pytorch",
+  "mechanistic-interpretability",
+  "awq",
+]
+classifiers = [
+  "Development Status :: 4 - Beta",
+  "Intended Audience :: Science/Research",
+  "Intended Audience :: Developers",
+  "License :: OSI Approved :: MIT License",
+  "Programming Language :: Python :: 3",
+  "Topic :: Scientific/Engineering :: Artificial Intelligence",
+]
+dependencies = [
+  "torch>=2.2",
+  "numpy>=1.24",
+  "rich>=13.0",
+]
+
+[project.optional-dependencies]
+hf = [
+  "transformers>=4.40",
+  "safetensors>=0.4",
+]
+analysis = [
+  "scipy>=1.10",
+]
+dev = [
+  "pytest>=8.0",
+  "ruff>=0.4",
+]
+all = [
+  "quantprobe[hf,analysis,dev]",
+]
+
+[project.scripts]
+quantprobe = "quantprobe.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
+
+[tool.ruff]
+line-length = 100
+target-version = "py310"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "SIM"]
+ignore = ["E501"]

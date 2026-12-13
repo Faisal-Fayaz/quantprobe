@@ -1,0 +1,286 @@
+[
+  {
+    "tag": "smollm2_135m_int3_rtn",
+    "peak_vram_mb": 1052.3,
+    "elapsed_sec": 448.84,
+    "ref_pass": 0.2222222222222222,
+    "ref_ppl": 222.1892382049312,
+    "q0_pass": 0.0,
+    "q0_ppl": 7678.232718804582,
+    "q0_kl": 2.905407793381635,
+    "q0_top1": 0.2941176470588235,
+    "qp05_pass": 0.0,
+    "qp05_kl": 1.3467822916367476,
+    "qp10_pass": 0.0,
+    "qp10_kl": 0.999233231824987,
+    "qp15_pass": 0.0,
+    "qp15_kl": 0.9601664963890525,
+    "qp25_pass": 0.0,
+    "qp25_kl": 0.7627806663513184,
+    "rank_corrs": {
+      "spearman_vs_weight_mse": -0.008556451110560803,
+      "spearman_vs_weight_rel_l2": -0.042109806339176034,
+      "spearman_vs_taylor": 0.26012156246021023
+    },
+    "top5_modules": [
+      "model.layers.29.mlp.up_proj",
+      "model.layers.0.mlp.down_proj",
+      "model.layers.29.mlp.down_proj",
+      "model.layers.0.mlp.up_proj",
+      "model.layers.0.self_attn.o_proj"
+    ],
+    "strategy_summaries": {
+      "quantprobe": {
+        "aurc_kl": 0.5861302414361169,
+        "aurc_top1_agreement": 0.7902573529411765,
+        "aurc_task_pass_rate": 0.08333333333333333,
+        "min_ref_fraction_for_95pct_top1": 1.0,
+        "min_ref_fraction_for_90pct_task": 1.0
+      },
+      "first_last": {
+        "aurc_kl": 1.1341040176503798,
+        "aurc_top1_agreement": 0.6884191176470589,
+        "aurc_task_pass_rate": 0.08333333333333333,
+        "min_ref_fraction_for_95pct_top1": 1.0,
+        "min_ref_fraction_for_90pct_task": 1.0
+      },
+      "weight_mse": {
+        "aurc_kl": 1.0197836917989394,
+        "aurc_top1_agreement": 0.7176470588235294,
+        "aurc_task_pass_rate": 0.08333333333333333,
+        "min_ref_fraction_for_95pct_top1": 1.0,
+        "min_ref_fraction_for_90pct_task": 1.0
+      },
+      "random": {
+        "aurc_kl": 1.1919431476032032,
+        "aurc_top1_agreement": 0.6560661764705883,
+        "aurc_task_pass_rate": 0.08333333333333333,
+        "min_ref_fraction_for_95pct_top1": 1.0,
+        "min_ref_fraction_for_90pct_task": 1.0
+      }
+    },
+    "calib_summary": {
+      "num_modules_audited": 210.0,
+      "mean_calib_kurtosis": 871.8368651321956,
+      "mean_target_kurtosis": 1724.5424200262341,
+      "mean_peak_overflow_rate": 0.009091784458184649,
+      "max_channel_amplification": 191.02877807617188,
+      "mean_salience_cosine_sim": 0.953406413849832,
+      "mean_outlier_channel_overlap": 0.5394406444845216,
+      "mean_awq_sqnr_gap_db": 0.21642711938657283
+    }
+  },
+  {
+    "tag": "qwen25_05b_int4_rtn",
+    "peak_vram_mb": 2985.9,
+    "elapsed_sec": 799.98,
+    "ref_pass": 1.0,
+    "ref_ppl": 123.81220987386021,
+    "q0_pass": 0.7777777777777778,
+    "q0_ppl": 201.70870759229476,
+    "q0_kl": 0.10593962009716411,
+    "q0_top1": 0.9446640316205533,
+    "qp05_pass": 0.8888888888888888,
+    "qp05_kl": 0.06892072164965242,
+    "qp10_pass": 0.8888888888888888,
+    "qp10_kl": 0.05479418901586721,
+    "qp15_pass": 0.6666666666666666,
+    "qp15_kl": 0.05881075802527869,
+    "qp25_pass": 0.9444444444444444,
+    "qp25_kl": 0.045011675876119865,
+    "rank_corrs": {
+      "spearman_vs_weight_mse": -0.04840135868378037,
+      "spearman_vs_weight_rel_l2": 0.06452355902975593,
+      "spearman_vs_taylor": 0.09623055304350787
+    },
+    "top5_modules": [
+      "model.layers.11.mlp.up_proj",
+      "model.layers.10.mlp.up_proj",
+      "model.layers.3.mlp.down_proj",
+      "model.layers.11.mlp.gate_proj",
+      "model.layers.14.self_attn.o_proj"
+    ],
+    "strategy_summaries": {
+      "quantprobe": {
+        "aurc_kl": 0.032307219975888944,
+        "aurc_top1_agreement": 0.9774101803993108,
+        "aurc_task_pass_rate": 0.9348824786324785,
+        "min_ref_fraction_for_95pct_top1": 0.05,
+        "min_ref_fraction_for_90pct_task": 0.24807692307692308
+      },
+      "first_last": {
+        "aurc_kl": 0.05502678334948573,
+        "aurc_top1_agreement": 0.9726284584980238,
+        "aurc_task_pass_rate": 0.7527777777777778,
+        "min_ref_fraction_for_95pct_top1": 0.05,
+        "min_ref_fraction_for_90pct_task": 1.0
+      },
+      "weight_mse": {
+        "aurc_kl": 0.049801040119804414,
+        "aurc_top1_agreement": 0.966304347826087,
+        "aurc_task_pass_rate": 0.9277777777777777,
+        "min_ref_fraction_for_95pct_top1": 0.05,
+        "min_ref_fraction_for_90pct_task": 1.0
+      },
+      "random": {
+        "aurc_kl": 0.049956631707579725,
+        "aurc_top1_agreement": 0.957905138339921,
+        "aurc_task_pass_rate": 0.898611111111111,
+        "min_ref_fraction_for_95pct_top1": 1.0,
+        "min_ref_fraction_for_90pct_task": 1.0
+      }
+    },
+    "calib_summary": {
+      "num_modules_audited": 168.0,
+      "mean_calib_kurtosis": 2635.65134582704,
+      "mean_target_kurtosis": 6002.366532601061,
+      "mean_peak_overflow_rate": 0.010529865060533095,
+      "max_channel_amplification": 140.2605438232422,
+      "mean_salience_cosine_sim": 0.9280207293041478,
+      "mean_outlier_channel_overlap": 0.5747271924787105,
+      "mean_awq_sqnr_gap_db": 0.28060216189899634
+    }
+  },
+  {
+    "tag": "qwen25_05b_int3_rtn",
+    "peak_vram_mb": 2967.8,
+    "elapsed_sec": 950.01,
+    "ref_pass": 1.0,
+    "ref_ppl": 123.81220987386021,
+    "q0_pass": 0.0,
+    "q0_ppl": 2871.1716561179824,
+    "q0_kl": 8.236595545832818,
+    "q0_top1": 0.07114624505928857,
+    "qp05_pass": 0.0,
+    "qp05_kl": 1.0166184195416719,
+    "qp10_pass": 0.05555555555555555,
+    "qp10_kl": 0.8419442308750077,
+    "qp15_pass": 0.2777777777777778,
+    "qp15_kl": 0.6704530075133553,
+    "qp25_pass": 0.16666666666666666,
+    "qp25_kl": 0.5033181081176276,
+    "rank_corrs": {
+      "spearman_vs_weight_mse": -0.13334341995375482,
+      "spearman_vs_weight_rel_l2": -0.15451542522125786,
+      "spearman_vs_taylor": 0.08615293164661182
+    },
+    "top5_modules": [
+      "model.layers.0.self_attn.v_proj",
+      "model.layers.10.self_attn.o_proj",
+      "model.layers.16.self_attn.v_proj",
+      "model.layers.9.self_attn.o_proj",
+      "model.layers.7.self_attn.o_proj"
+    ],
+    "strategy_summaries": {
+      "quantprobe": {
+        "aurc_kl": 0.5629297482879181,
+        "aurc_top1_agreement": 0.8752305665349143,
+        "aurc_task_pass_rate": 0.4695601851851852,
+        "min_ref_fraction_for_95pct_top1": 1.0,
+        "min_ref_fraction_for_90pct_task": 1.0
+      },
+      "first_last": {
+        "aurc_kl": 0.9801252478196216,
+        "aurc_top1_agreement": 0.7697628458498024,
+        "aurc_task_pass_rate": 0.375,
+        "min_ref_fraction_for_95pct_top1": 1.0,
+        "min_ref_fraction_for_90pct_task": 1.0
+      },
+      "weight_mse": {
+        "aurc_kl": 3.958916989051306,
+        "aurc_top1_agreement": 0.43586956521739123,
+        "aurc_task_pass_rate": 0.375,
+        "min_ref_fraction_for_95pct_top1": 1.0,
+        "min_ref_fraction_for_90pct_task": 1.0
+      },
+      "random": {
+        "aurc_kl": 1.253304129438438,
+        "aurc_top1_agreement": 0.7729249011857707,
+        "aurc_task_pass_rate": 0.375,
+        "min_ref_fraction_for_95pct_top1": 1.0,
+        "min_ref_fraction_for_90pct_task": 1.0
+      }
+    },
+    "calib_summary": {
+      "num_modules_audited": 168.0,
+      "mean_calib_kurtosis": 2635.65134582704,
+      "mean_target_kurtosis": 6002.366532601061,
+      "mean_peak_overflow_rate": 0.010529865060533097,
+      "max_channel_amplification": 140.2605438232422,
+      "mean_salience_cosine_sim": 0.9280207293041473,
+      "mean_outlier_channel_overlap": 0.5747271924787106,
+      "mean_awq_sqnr_gap_db": 0.2934513610007513
+    }
+  },
+  {
+    "tag": "qwen25_05b_int3_awq",
+    "peak_vram_mb": 2973.5,
+    "elapsed_sec": 963.87,
+    "ref_pass": 1.0,
+    "ref_ppl": 123.81220987386021,
+    "q0_pass": 0.0,
+    "q0_ppl": 674.6321151096463,
+    "q0_kl": 1.4972406922592947,
+    "q0_top1": 0.6324110671936759,
+    "qp05_pass": 0.1111111111111111,
+    "qp05_kl": 0.7313477587794127,
+    "qp10_pass": 0.1111111111111111,
+    "qp10_kl": 0.5807069770903456,
+    "qp15_pass": 0.1111111111111111,
+    "qp15_kl": 0.47477100960350793,
+    "qp25_pass": 0.2222222222222222,
+    "qp25_kl": 0.4185483351997707,
+    "rank_corrs": {
+      "spearman_vs_weight_mse": -0.08506559451483543,
+      "spearman_vs_weight_rel_l2": -0.0669721980651725,
+      "spearman_vs_taylor": 0.08744394537429273
+    },
+    "top5_modules": [
+      "model.layers.0.self_attn.o_proj",
+      "model.layers.1.self_attn.o_proj",
+      "model.layers.0.mlp.gate_proj",
+      "model.layers.2.mlp.gate_proj",
+      "model.layers.0.self_attn.v_proj"
+    ],
+    "strategy_summaries": {
+      "quantprobe": {
+        "aurc_kl": 0.3155256133946022,
+        "aurc_top1_agreement": 0.9041172595520421,
+        "aurc_task_pass_rate": 0.49042022792022794,
+        "min_ref_fraction_for_95pct_top1": 1.0,
+        "min_ref_fraction_for_90pct_task": 1.0
+      },
+      "first_last": {
+        "aurc_kl": 0.6053594724934092,
+        "aurc_top1_agreement": 0.8248023715415019,
+        "aurc_task_pass_rate": 0.39861111111111114,
+        "min_ref_fraction_for_95pct_top1": 1.0,
+        "min_ref_fraction_for_90pct_task": 1.0
+      },
+      "weight_mse": {
+        "aurc_kl": 0.46592238806924324,
+        "aurc_top1_agreement": 0.8694664031620553,
+        "aurc_task_pass_rate": 0.40416666666666673,
+        "min_ref_fraction_for_95pct_top1": 1.0,
+        "min_ref_fraction_for_90pct_task": 1.0
+      },
+      "random": {
+        "aurc_kl": 0.5553208678353699,
+        "aurc_top1_agreement": 0.8664380004053918,
+        "aurc_task_pass_rate": 0.4223824786324787,
+        "min_ref_fraction_for_95pct_top1": 1.0,
+        "min_ref_fraction_for_90pct_task": 1.0
+      }
+    },
+    "calib_summary": {
+      "num_modules_audited": 168.0,
+      "mean_calib_kurtosis": 2635.65134582704,
+      "mean_target_kurtosis": 6002.366532601061,
+      "mean_peak_overflow_rate": 0.010529865060533097,
+      "max_channel_amplification": 140.2605438232422,
+      "mean_salience_cosine_sim": 0.9280207293041473,
+      "mean_outlier_channel_overlap": 0.5747271924787106,
+      "mean_awq_sqnr_gap_db": 0.2934513610007513
+    }
+  }
+]

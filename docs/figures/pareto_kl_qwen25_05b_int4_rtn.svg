@@ -1,0 +1,58 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 400" width="760" height="400">
+<rect width="100%" height="100%" fill="#0d1117" rx="10"/>
+<text x="76" y="28" fill="#e6edf3" font-family="ui-sans-serif, system-ui, sans-serif" font-size="16" font-weight="600">qwen25_05b_int4_rtn: Surgical Mixed-Precision vs Baselines (Held-Out KL)</text>
+<line x1="76" y1="48.0" x2="730" y2="48.0" stroke="#21262d" stroke-dasharray="4,4"/>
+<text x="66" y="52.0" text-anchor="end" fill="#8b949e" font-family="ui-monospace, monospace" font-size="11">0.12</text>
+<line x1="76" y1="120.5" x2="730" y2="120.5" stroke="#21262d" stroke-dasharray="4,4"/>
+<text x="66" y="124.5" text-anchor="end" fill="#8b949e" font-family="ui-monospace, monospace" font-size="11">0.09</text>
+<line x1="76" y1="193.0" x2="730" y2="193.0" stroke="#21262d" stroke-dasharray="4,4"/>
+<text x="66" y="197.0" text-anchor="end" fill="#8b949e" font-family="ui-monospace, monospace" font-size="11">0.06</text>
+<line x1="76" y1="265.5" x2="730" y2="265.5" stroke="#21262d" stroke-dasharray="4,4"/>
+<text x="66" y="269.5" text-anchor="end" fill="#8b949e" font-family="ui-monospace, monospace" font-size="11">0.03</text>
+<line x1="76" y1="338.0" x2="730" y2="338.0" stroke="#21262d" stroke-dasharray="4,4"/>
+<text x="66" y="342.0" text-anchor="end" fill="#8b949e" font-family="ui-monospace, monospace" font-size="11">0.00</text>
+<text x="76.0" y="358" text-anchor="middle" fill="#8b949e" font-family="ui-monospace, monospace" font-size="11">4.2 bpw</text>
+<text x="239.5" y="358" text-anchor="middle" fill="#8b949e" font-family="ui-monospace, monospace" font-size="11">7.2 bpw</text>
+<text x="403.0" y="358" text-anchor="middle" fill="#8b949e" font-family="ui-monospace, monospace" font-size="11">10.1 bpw</text>
+<text x="566.5" y="358" text-anchor="middle" fill="#8b949e" font-family="ui-monospace, monospace" font-size="11">13.1 bpw</text>
+<text x="730.0" y="358" text-anchor="middle" fill="#8b949e" font-family="ui-monospace, monospace" font-size="11">16.0 bpw</text>
+<text x="403.0" y="386" text-anchor="middle" fill="#8b949e" font-family="ui-sans-serif, sans-serif" font-size="12">Effective Bits-Per-Weight (lower = smaller model)</text>
+<text x="20" y="193.0" text-anchor="middle" transform="rotate(-90 20 193.0)" fill="#8b949e" font-family="ui-sans-serif, sans-serif" font-size="12">Held-Out KL Divergence (lower = better)</text>
+<path d="M76.0,79.1 L108.7,169.5 L140.4,204.1 L173.7,194.3 L238.2,228.0 L730.0,338.0" fill="none" stroke="#10b981" stroke-width="2.8"/>
+<circle cx="76.0" cy="79.1" r="4.5" fill="#10b981"/>
+<circle cx="108.7" cy="169.5" r="4.5" fill="#10b981"/>
+<circle cx="140.4" cy="204.1" r="4.5" fill="#10b981"/>
+<circle cx="173.7" cy="194.3" r="4.5" fill="#10b981"/>
+<circle cx="238.2" cy="228.0" r="4.5" fill="#10b981"/>
+<circle cx="730.0" cy="338.0" r="4.5" fill="#10b981"/>
+<path d="M76.0,79.1 L108.7,110.2 L141.4,139.6 L174.1,121.5 L239.5,125.1 L730.0,338.0" fill="none" stroke="#3b82f6" stroke-width="2.8"/>
+<circle cx="76.0" cy="79.1" r="4.5" fill="#3b82f6"/>
+<circle cx="108.7" cy="110.2" r="4.5" fill="#3b82f6"/>
+<circle cx="141.4" cy="139.6" r="4.5" fill="#3b82f6"/>
+<circle cx="174.1" cy="121.5" r="4.5" fill="#3b82f6"/>
+<circle cx="239.5" cy="125.1" r="4.5" fill="#3b82f6"/>
+<circle cx="730.0" cy="338.0" r="4.5" fill="#3b82f6"/>
+<path d="M76.0,79.1 L108.7,106.4 L141.4,121.1 L174.1,143.5 L239.5,153.9 L730.0,338.0" fill="none" stroke="#f59e0b" stroke-width="2.8"/>
+<circle cx="76.0" cy="79.1" r="4.5" fill="#f59e0b"/>
+<circle cx="108.7" cy="106.4" r="4.5" fill="#f59e0b"/>
+<circle cx="141.4" cy="121.1" r="4.5" fill="#f59e0b"/>
+<circle cx="174.1" cy="143.5" r="4.5" fill="#f59e0b"/>
+<circle cx="239.5" cy="153.9" r="4.5" fill="#f59e0b"/>
+<circle cx="730.0" cy="338.0" r="4.5" fill="#f59e0b"/>
+<path d="M76.0,79.1 L108.7,132.6 L141.4,142.5 L174.1,145.1 L239.5,147.1 L730.0,338.0" fill="none" stroke="#ef4444" stroke-width="2.8"/>
+<circle cx="76.0" cy="79.1" r="4.5" fill="#ef4444"/>
+<circle cx="108.7" cy="132.6" r="4.5" fill="#ef4444"/>
+<circle cx="141.4" cy="142.5" r="4.5" fill="#ef4444"/>
+<circle cx="174.1" cy="145.1" r="4.5" fill="#ef4444"/>
+<circle cx="239.5" cy="147.1" r="4.5" fill="#ef4444"/>
+<circle cx="730.0" cy="338.0" r="4.5" fill="#ef4444"/>
+<rect x="525" y="44" width="198" height="94" rx="6" fill="#161b22" stroke="#30363d"/>
+<circle cx="535" cy="56" r="4.5" fill="#10b981"/>
+<text x="547" y="60" fill="#e6edf3" font-family="ui-sans-serif, sans-serif" font-size="11.5">quantprobe (sensitivity)</text>
+<circle cx="535" cy="76" r="4.5" fill="#3b82f6"/>
+<text x="547" y="80" fill="#e6edf3" font-family="ui-sans-serif, sans-serif" font-size="11.5">first/last heuristic</text>
+<circle cx="535" cy="96" r="4.5" fill="#f59e0b"/>
+<text x="547" y="100" fill="#e6edf3" font-family="ui-sans-serif, sans-serif" font-size="11.5">weight-MSE</text>
+<circle cx="535" cy="116" r="4.5" fill="#ef4444"/>
+<text x="547" y="120" fill="#e6edf3" font-family="ui-sans-serif, sans-serif" font-size="11.5">random</text>
+</svg>

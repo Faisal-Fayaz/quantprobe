@@ -1,0 +1,61 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 320" width="760" height="320">
+<rect width="100%" height="100%" fill="#0d1117" rx="10"/>
+<text x="70" y="26" fill="#e6edf3" font-family="ui-sans-serif, system-ui, sans-serif" font-size="15" font-weight="600">smollm2_135m_int3_rtn: Per-Layer Quantization Fault Sensitivity</text>
+<line x1="70" y1="44.0" x2="734" y2="44.0" stroke="#21262d" stroke-dasharray="3,3"/>
+<text x="62" y="48.0" text-anchor="end" fill="#8b949e" font-family="ui-monospace, monospace" font-size="10.5">0.810</text>
+<line x1="70" y1="100.5" x2="734" y2="100.5" stroke="#21262d" stroke-dasharray="3,3"/>
+<text x="62" y="104.5" text-anchor="end" fill="#8b949e" font-family="ui-monospace, monospace" font-size="10.5">0.607</text>
+<line x1="70" y1="157.0" x2="734" y2="157.0" stroke="#21262d" stroke-dasharray="3,3"/>
+<text x="62" y="161.0" text-anchor="end" fill="#8b949e" font-family="ui-monospace, monospace" font-size="10.5">0.405</text>
+<line x1="70" y1="213.5" x2="734" y2="213.5" stroke="#21262d" stroke-dasharray="3,3"/>
+<text x="62" y="217.5" text-anchor="end" fill="#8b949e" font-family="ui-monospace, monospace" font-size="10.5">0.202</text>
+<line x1="70" y1="270.0" x2="734" y2="270.0" stroke="#21262d" stroke-dasharray="3,3"/>
+<text x="62" y="274.0" text-anchor="end" fill="#8b949e" font-family="ui-monospace, monospace" font-size="10.5">0.000</text>
+<rect x="73.1" y="64.5" width="15.9" height="205.5" rx="2" fill="#f97316"/>
+<text x="81.1" y="286" text-anchor="middle" fill="#8b949e" font-family="ui-monospace, monospace" font-size="10">L0</text>
+<rect x="95.2" y="202.8" width="15.9" height="67.2" rx="2" fill="#38bdf8"/>
+<rect x="117.4" y="219.1" width="15.9" height="50.9" rx="2" fill="#38bdf8"/>
+<text x="125.3" y="286" text-anchor="middle" fill="#8b949e" font-family="ui-monospace, monospace" font-size="10">L2</text>
+<rect x="139.5" y="212.7" width="15.9" height="57.3" rx="2" fill="#38bdf8"/>
+<rect x="161.6" y="229.4" width="15.9" height="40.6" rx="2" fill="#38bdf8"/>
+<text x="169.6" y="286" text-anchor="middle" fill="#8b949e" font-family="ui-monospace, monospace" font-size="10">L4</text>
+<rect x="183.8" y="217.8" width="15.9" height="52.2" rx="2" fill="#38bdf8"/>
+<rect x="205.9" y="227.1" width="15.9" height="42.9" rx="2" fill="#38bdf8"/>
+<text x="213.9" y="286" text-anchor="middle" fill="#8b949e" font-family="ui-monospace, monospace" font-size="10">L6</text>
+<rect x="228.0" y="237.8" width="15.9" height="32.2" rx="2" fill="#38bdf8"/>
+<rect x="250.2" y="219.2" width="15.9" height="50.8" rx="2" fill="#38bdf8"/>
+<text x="258.1" y="286" text-anchor="middle" fill="#8b949e" font-family="ui-monospace, monospace" font-size="10">L8</text>
+<rect x="272.3" y="221.4" width="15.9" height="48.6" rx="2" fill="#38bdf8"/>
+<rect x="294.4" y="224.9" width="15.9" height="45.1" rx="2" fill="#38bdf8"/>
+<text x="302.4" y="286" text-anchor="middle" fill="#8b949e" font-family="ui-monospace, monospace" font-size="10">L10</text>
+<rect x="316.6" y="240.7" width="15.9" height="29.3" rx="2" fill="#38bdf8"/>
+<rect x="338.7" y="217.2" width="15.9" height="52.8" rx="2" fill="#38bdf8"/>
+<text x="346.7" y="286" text-anchor="middle" fill="#8b949e" font-family="ui-monospace, monospace" font-size="10">L12</text>
+<rect x="360.8" y="238.0" width="15.9" height="32.0" rx="2" fill="#38bdf8"/>
+<rect x="383.0" y="234.2" width="15.9" height="35.8" rx="2" fill="#38bdf8"/>
+<text x="390.9" y="286" text-anchor="middle" fill="#8b949e" font-family="ui-monospace, monospace" font-size="10">L14</text>
+<rect x="405.1" y="187.9" width="15.9" height="82.1" rx="2" fill="#38bdf8"/>
+<rect x="427.2" y="238.4" width="15.9" height="31.6" rx="2" fill="#38bdf8"/>
+<text x="435.2" y="286" text-anchor="middle" fill="#8b949e" font-family="ui-monospace, monospace" font-size="10">L16</text>
+<rect x="449.4" y="249.0" width="15.9" height="21.0" rx="2" fill="#38bdf8"/>
+<rect x="471.5" y="248.7" width="15.9" height="21.3" rx="2" fill="#38bdf8"/>
+<text x="479.5" y="286" text-anchor="middle" fill="#8b949e" font-family="ui-monospace, monospace" font-size="10">L18</text>
+<rect x="493.6" y="221.8" width="15.9" height="48.2" rx="2" fill="#38bdf8"/>
+<rect x="515.8" y="226.9" width="15.9" height="43.1" rx="2" fill="#38bdf8"/>
+<text x="523.7" y="286" text-anchor="middle" fill="#8b949e" font-family="ui-monospace, monospace" font-size="10">L20</text>
+<rect x="537.9" y="243.8" width="15.9" height="26.2" rx="2" fill="#38bdf8"/>
+<rect x="560.0" y="244.5" width="15.9" height="25.5" rx="2" fill="#38bdf8"/>
+<text x="568.0" y="286" text-anchor="middle" fill="#8b949e" font-family="ui-monospace, monospace" font-size="10">L22</text>
+<rect x="582.2" y="234.2" width="15.9" height="35.8" rx="2" fill="#38bdf8"/>
+<rect x="604.3" y="229.7" width="15.9" height="40.3" rx="2" fill="#38bdf8"/>
+<text x="612.3" y="286" text-anchor="middle" fill="#8b949e" font-family="ui-monospace, monospace" font-size="10">L24</text>
+<rect x="626.4" y="252.9" width="15.9" height="17.1" rx="2" fill="#38bdf8"/>
+<rect x="648.6" y="251.3" width="15.9" height="18.7" rx="2" fill="#38bdf8"/>
+<text x="656.5" y="286" text-anchor="middle" fill="#8b949e" font-family="ui-monospace, monospace" font-size="10">L26</text>
+<rect x="670.7" y="247.3" width="15.9" height="22.7" rx="2" fill="#38bdf8"/>
+<rect x="692.8" y="233.7" width="15.9" height="36.3" rx="2" fill="#38bdf8"/>
+<text x="700.8" y="286" text-anchor="middle" fill="#8b949e" font-family="ui-monospace, monospace" font-size="10">L28</text>
+<rect x="715.0" y="76.1" width="15.9" height="193.9" rx="2" fill="#f97316"/>
+<text x="722.9" y="286" text-anchor="middle" fill="#8b949e" font-family="ui-monospace, monospace" font-size="10">L29</text>
+<text x="402.0" y="308" text-anchor="middle" fill="#8b949e" font-family="ui-sans-serif, sans-serif" font-size="12">Transformer Layer Index</text>
+</svg>
