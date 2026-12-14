@@ -163,8 +163,8 @@
     </div>
     <div class="card">
       <div class="card-label">Live torchao &amp; lm-eval</div>
-      <div class="card-val">94.4% / +9.4 pp</div>
-      <div class="card-sub">94.4% real torchao tasks @ 4.75b; 54.7% vs 45.3% lm-eval mean @ 4.00b</div>
+      <div class="card-val">94.4% live</div>
+      <div class="card-sub">94.4% real torchao tasks @ 4.75b; +9.4 pp lm-eval gain @ 4.00b</div>
     </div>
   </section>
 
@@ -178,15 +178,15 @@
       </a>
       <a class="report-link" href="report_domain_awq.html">
         <div class="report-title">Domain-Matched AWQ Audit &rarr;</div>
-        <div class="report-desc">Mixed-domain AWQ scales (`140.26x &rarr; 1.00x` channel amp) + multi-tier recovery (`55.6%` at `3.75 bpw`).</div>
+        <div class="report-desc">Mixed-domain AWQ scales (<code>140.26x &rarr; 1.00x</code> channel amp) + multi-tier recovery (<code>55.6%</code> at <code>3.75 bpw</code>).</div>
       </a>
       <a class="report-link" href="report_int4_greedy.html">
         <div class="report-title">Coupled Greedy INT4 Refinement &rarr;</div>
-        <div class="report-desc">Additive knapsack vs. coupled greedy dev early-stopping (`88.9%` at `4.72 bpw` vs `66.7%` at `6.00 bpw`).</div>
+        <div class="report-desc">Additive knapsack vs. coupled greedy dev early-stopping (<code>88.9%</code> at <code>4.72 bpw</code> vs <code>66.7%</code> at <code>6.00 bpw</code>).</div>
       </a>
       <a class="report-link" href="report_int3_rtn.html">
         <div class="report-title">Qwen2.5-0.5B INT3 Causal Baseline &rarr;</div>
-        <div class="report-desc">168-module counterfactual `causal_rescue` pinpointing GQA `layers.0.self_attn.v_proj` collapse (`5.87 / 8.24` KL).</div>
+        <div class="report-desc">168-module counterfactual <code>causal_rescue</code> pinpointing GQA <code>layers.0.self_attn.v_proj</code> collapse (<code>5.87 / 8.24</code> KL).</div>
       </a>
     </div>
   </section>
