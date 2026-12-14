@@ -1,141 +1,176 @@
 # Mechanistic Quantization Fault Localization and Surgical Mixed-Precision Repair
 
-**Technical Report — `quantprobe` v0.1.0**  
+**Technical Report — `quantprobe` v0.2.0**  
 *Faisal Fayaz · December 2026*
 
 ---
 
 ## Abstract
 
-Post-training quantization (PTQ) routinely degrades structured downstream tasks—JSON tool calling, multi-step arithmetic, and code synthesis—while leaving aggregate language-modeling perplexity and weight reconstruction MSE nearly unchanged. Common mixed-precision fallbacks either preserve outer boundary blocks (`first/last` layers) or retain modules with the largest Frobenius weight quantization error (`weight_mse`). Across controlled synthetic fault regimes and local open-weights instruction-tuned models (`Qwen2.5-0.5B-Instruct` and `SmolLM2-135M-Instruct` evaluated on a 4 GB NVIDIA GTX 1650), we show that naive weight MSE exhibits near-zero or negative Spearman rank correlation with true output KL sensitivity ($\rho \in [-0.133, -0.009]$), and that retaining boundary blocks can actually *underperform* uniform quantization on 4-bit tasks (`55.6%` vs `77.8%` at 25% FP16).
+Post-training quantization (PTQ) routinely degrades structured downstream tasks—JSON tool calling, multi-step arithmetic, and code synthesis—while leaving aggregate language-modeling perplexity and weight reconstruction MSE misleadingly benign. Existing mixed-precision toolchains suffer from three complementary blind spots: (1) local-MSE bit allocators (`ExLlamaV2`, `llm-compressor` HIGGS) weight modules by local reconstruction error rather than downstream causal sensitivity; (2) uniform or prose-calibrated Activation-Aware Quantization (`AWQ`) misses structured-syntax channel spikes; and (3) additive knapsack recovery can over-allocate precision across coupled blocks (`88.9% → 66.7%` non-monotonic dip at 15% FP16 on `Qwen2.5-0.5B INT4`).
 
-We introduce **`quantprobe`**, a local diagnostic and surgical mixed-precision repair toolkit built on bit-packed switchable linear wrappers (`SwitchableQuantLinear`), counterfactual and first-order Taylor KL localization, domain-shift activation auditing, and a byte-budgeted 0–1 knapsack solver. On `Qwen2.5-0.5B-Instruct`, `quantprobe` reduces Area Under the KL Recovery Curve (`AURC-KL`) across all evaluated regimes (`0.0323` vs `0.0550` first/last at 4-bit RTN; `0.5629` vs `3.9589` weight-MSE at 3-bit RTN; `0.3155` vs `0.6054` first/last on 3-bit prose-calibrated AWQ), restoring `94.4%` structured task accuracy at 24.8% FP16 overhead in 4-bit RTN where all baselines fail to reach 90% below full precision.
+We present **`quantprobe` v0.2.0**, extending switchable bit-packed fault localization with: (a) **Floor-Aware Multi-Tier Multiple-Choice Knapsack (`INT3 / INT4 / INT8 / FP16`)** calibrated via empirical dev-KL tier attenuation; (b) **Coupled Greedy Dev Refinement (`quantprobe_greedy`)** that self-terminates when additional promotions raise dev KL; (c) **Prose-vs-Structured AWQ Shift Auditing** and co-adapted domain mixing; and (d) **Cross-Runtime Exporters & Task Diffing** (`llama.cpp --tensor-type`, `torchao`, `llm-compressor`, `quantprobe diff`). Evaluated locally on `Qwen2.5-0.5B-Instruct` and `SmolLM2-135M-Instruct` (4 GB NVIDIA GTX 1650):
+- Multi-tier `quantprobe_multitier` cuts `AURC-KL` **9.5×** relative to local-MSE multi-tier (`0.3440` vs. `3.2732`) and **3.2×** vs. binary INT3+FP16 (`1.0952`), sweeping **16.7% → 33.3% → 77.8% → 88.9%** across `3.50–4.75 bpw`. At iso-`4.00 bpw`, it recovers **6/18 (33.3%)** tasks while local-MSE stays at **0.0%** despite similar perplexity (`306.3` vs. `372.3`).
+- Domain-matched AWQ eliminates prose-to-code outlier amplification (`140.26× → 1.00×`) and reaches **55.6% (10/18)** held-out pass rate at just **3.75 bpw**.
+- Coupled greedy refinement resolves the `Qwen2.5-0.5B` INT4 15% dip (**66.7% → 88.9%**), self-stopping at **4.72 bpw** (`-1.28 bpw` smaller).
 
 ---
 
-## 1. Introduction & Motivation
+## 1. Introduction & Ecosystem Gaps
 
-Deploying quantized open-weights language models on edge and consumer hardware (e.g., 4 GB VRAM laptops) depends on aggressive 3-bit and 4-bit compression. However, quantization loss is highly non-uniform:
+Deploying compressed causal LMs on edge and consumer GPUs requires extreme 3-bit to 4-bit storage while preserving brittle structured capabilities:
 
-1. **Perplexity–Capability Decoupling:** A modest perplexity increase can hide catastrophic syntax or reasoning breaks concentrated in a small fraction of tokens and projections.
-2. **Structural Size Asymmetry (GQA):** In Grouped-Query Attention models such as Qwen2.5-0.5B (14 query heads, 2 KV heads), `k_proj` and `v_proj` hold only $1/28$th the weights of an MLP matrix (`896 × 128` vs `896 × 4864`). Weight-MSE ranking weighted by parameter count allocates almost the entire FP16 budget to MLP blocks while leaving tiny, high-leverage `v_proj` layers broken.
-3. **Domain-Shifted Calibration Outliers:** Calibrating activation-aware scales (e.g., AWQ) on generic prose under-estimates channel peaks triggered by structured syntax, JSON delimiters, and numeric tokens.
-
-`quantprobe` treats quantization debugging as an empirical localization-and-repair loop rather than a blind hyperparameter sweep.
+1. **Perplexity–Capability Decoupling:** At `4.25 bpw` on `Qwen2.5-0.5B-Instruct`, an MSE-optimized `{INT3, INT4, INT8}` allocation achieves **`210.7` prose PPL** (`1.5%` INT3, `98.1%` INT4, `0.4%` INT8) yet fails **18/18 (0.0%)** held-out JSON, arithmetic, and Python tasks because that tiny `1.5%` residual INT3 fraction concentrates on critical attention projections.
+2. **Structural Size Asymmetry (GQA):** In Grouped-Query Attention models (`Qwen2.5-0.5B`: 14 query heads, 2 KV heads), `k_proj` and `v_proj` hold $1/28$th the weights of an MLP gate/up/down matrix (`896 × 128` vs. `896 × 4864`). Objective functions proportional to Frobenius weight error $\|W - Q(W)\|_F^2$ spend bitwidth almost exclusively on MLPs while leaving `v_proj` and `o_proj` degraded.
+3. **Domain-Shifted Calibration Peaks:** Prose-calibrated AWQ under-scales input channels activated by brackets, quotes, indentation, and digits (`140.26×` channel peak overflow on Qwen2.5-0.5B).
+4. **From Diagnosis to Deployment:** Profiling inside a research script helps little if practitioners cannot emit native `llama-quantize --tensor-type` flags or `torchao` filter sets for deployment.
 
 ---
 
 ## 2. System Design & Mathematical Formulation
 
-### 2.1 Bit-Packed Switchable Representation & Exact Memory Accounting
+### 2.1 Multi-Tier Bit-Packed Wrapper & Exact Memory Accounting
 
-Every targeted `nn.Linear` layer is wrapped in `SwitchableQuantLinear` (`src/quantprobe/quantizers.py`), storing unmodified reference weights alongside bit-packed integer codes (`uint8` packing for 2, 3, 4, and 8 bits) and `fp16` group scales/zero-points (`group_size=64` by default).
+Every targeted `nn.Linear` module is replaced by `SwitchableQuantLinear` (`src/quantprobe/quantizers.py`), which lazily packs and caches integer weight states across arbitrary tiers (`"int2"`, `"int3"`, `"int4"`, `"int8"`, `"ref"`). `MixedPrecisionModel.weight_footprint()` reports exact packed storage including `fp16` group scales and zero-points (`group_size=64` by default):
 
-Unlike idealized bit-width reporting, `MixedPrecisionModel.weight_footprint()` reports exact physical bytes including scale/zero metadata:
 $$\text{BPW}_{\text{eff}} = \frac{8 \sum_{m} \text{active\_bytes}(m)}{\sum_{m} \text{num\_weights}(m)}$$
 
-For `group_size = 64` symmetric quantization with `fp16` scales:
-* **4-bit (`INT4-g64-sym`):** $4.0 + \frac{16}{64} = 4.25\text{ bpw}$.
-* **3-bit (`INT3-g64-sym`):** $3.0 + \frac{16}{64} = 3.25\text{ bpw}$.
+For symmetric `group_size=64`: **INT3** consumes $3.25\text{ bpw}$, **INT4** consumes $4.25\text{ bpw}$, and **INT8** consumes $8.25\text{ bpw}$. Tied `lm_head` weights (`lm_head.weight is embed_tokens.weight`) are detected by `data_ptr()` so embeddings remain unmutated. Inside `cached_eval()`, offloaded `"ref"` weights are cached on GPU only when `ref_weight.device != target_device`, avoiding cache eviction when `ref_weight` already resides on GPU.
 
-Weight-tied embeddings (`lm_head.weight is embed_tokens.weight`, true in both Qwen2.5 and SmolLM2) are detected via tensor `data_ptr()` so `embed_tokens` is never mutated in place.
+### 2.2 Paired Divergence, Streaming Logit-Lens, and Localization Signals
 
-### 2.2 Paired Divergence & Streaming Logit-Lens Tracing
+`trace_divergence()` (`src/quantprobe/trace.py`) records token-level $D_{\text{KL}}(P_{\text{ref}} \| P_q)$, Top-1 flip rate, margin collapse rate ($m_{\text{ref}} > 0.5$ falling below $0.25\,m_{\text{ref}}$), per-block residual drift, and chunked (32-token) **streaming logit-lens** projections to keep VRAM bounded across 151k vocabularies. Accepts an explicit `precision_map` to trace multi-tier configurations cleanly and restores `active_tier_map()` on exit.
 
-`trace_divergence()` (`src/quantprobe/trace.py`) executes aligned `"ref"` and `"quant"` passes over evaluation sequences and records:
-* Token-level $D_{\text{KL}}(P_{\text{ref}} \| P_q)$, Jensen–Shannon divergence, Top-1 flip rate, Top-5 recall, and **margin collapse rate** (fraction of confident reference tokens with margin $m_{\text{ref}} > 0.5$ whose quantized margin falls below $0.25\, m_{\text{ref}}$).
-* Per-block residual cosine distance, relative $L_2$ drift, SQNR (dB), and layer error amplification.
-* **Streaming Logit-Lens:** intermediate hidden states are projected through `final_norm + lm_head` in 32-token slices one layer at a time to bound peak VRAM on large-vocabulary models ($V = 151{,}936$ in Qwen2.5).
+`localize_faults()` (`src/quantprobe/localize.py`) implements four sensitivity estimators:
+1. **`causal_rescue`**: $\max(0, \text{KL}_{\text{all-quant}} - \text{KL}_{\text{rescue}(m)})$.
+2. **`causal_fault`**: $\text{KL}_{\text{fault}(m)}$.
+3. **`layer_rescue`**: $O(L)$ block restoration distributed across module projections.
+4. **`taylor`**: $O(1)$ activation-autograd attribution $|\langle -\nabla_{y_m} D_{\text{KL}},\, x_q (W_{\text{ref},m} - W_{q,m})^\top \rangle|$ without weight gradients.
 
-### 2.3 Fault Localization Signals
+### 2.3 Floor-Aware Multi-Tier MCKP (`quantprobe_multitier`)
 
-`localize_faults()` (`src/quantprobe/localize.py`) implements four localization signals:
-1. **`causal_rescue`** (counterfactual restoration): keep only module $m$ in reference precision while all others stay quantized; score $\max(0, \text{KL}_{\text{all-quant}} - \text{KL}_{\text{rescue}(m)})$.
-2. **`causal_fault`** (counterfactual injection): quantize only module $m$; score $\text{KL}_{\text{fault}(m)}$.
-3. **`layer_rescue`**: block-level restoration across $L$ blocks, distributing block KL reduction across constituent linear modules.
-4. **`taylor`** ($O(1)$ 1-pass attribution): enable activation autograd with all model parameters frozen (`requires_grad=False`) and evaluate first-order directional sensitivity:
-   $$s_m = \left\langle -\nabla_{y_m} D_{\text{KL}},\, x_q (W_{\text{ref},m} - W_{q,m})^\top \right\rangle$$
+Given candidate ordered tiers $\mathcal{T} = (t_0, t_1, \dots, t_K)$ and byte budget $B$, `select_multi_tier_mckp()` (`src/quantprobe/optimize.py`) solves a Multiple-Choice Knapsack DP maximizing recovered causal sensitivity:
 
-### 2.4 Calibration Distribution-Shift Audit
+$$\max_{\{t(m) \in \mathcal{T}\}} \sum_m s_m \cdot \alpha(t(m)) \qquad \text{s.t.} \qquad \sum_m \text{bytes}(m, t(m)) \le B$$
 
-`audit_calibration_shift()` (`src/quantprobe/calibration.py`) compares activation statistics on `calibration_prose` vs `localization_dev` structured tasks: excess fourth standardized moment (kurtosis), $>6\sigma$ outlier fraction, per-channel peak overflow rate (target activations exceeding calibration channel maxima), salience cosine similarity, and the output SQNR gap (dB) between calibration-tuned and target-tuned AWQ salience scales.
+Two empirical discoveries govern its design:
+1. **Empirical Dev-KL Tier Recovery ($\alpha_t$):** A linear MSE ratio $\alpha_t = 1 - \text{MSE}_t / \text{MSE}_{\text{base}}$ assigns ~75–80% credit to `int4` vs. `~99.8%` to `int8`. Empirically on Qwen2.5-0.5B (`dev_batches`), however, moving uniformly from `int3` (`8.24` KL) to `int4` (`0.106` KL) recovers **98.06% of total KL** (`tier_kl_recovery_dev = {'int3': 0.0, 'int4': 0.9806, 'int8': 1.0}`). Calibrating $\alpha_t$ via two `dev_batches` passes (`estimate_tier_kl_recovery`, <0.3s) jumped sub-INT4 pass rates from **5.6% → 16.7%** at `3.50 bpw` and **11.1% → 33.3%** at `4.00 bpw`.
+2. **Automatic Floor Raising (`auto_floor=True`):** Above `4.25 bpw`, leaving *any* downstream blocks in catastrophic `int3` triggers non-linear generation loops (`44.4%` vs `83.3%` at `4.75 bpw`). Automatically raising the base tier $t_{\text{floor}}$ to the highest tier fitting uniformly inside $B$ (e.g., `int4` at `>= 4.25 bpw`) and allocating remaining headroom via KL MCKP eliminates straggler `int3` layers (`77.8%` at `4.25 bpw`, `88.9%` at `4.75 bpw`).
 
-### 2.5 Surgical Mixed-Precision Knapsack & Baseline Protocol
+### 2.4 Coupled Greedy Dev Refinement (`quantprobe_greedy`)
 
-Given a byte budget $B = r \sum_m \Delta\text{bytes}_m$ for keep ratio $r \in [0, 1]$, `optimize_mixed_precision()` (`src/quantprobe/optimize.py`) solves a scaled 0–1 knapsack maximizing $\sum_{m \in S} s_m$ subject to $\sum_{m \in S} \Delta\text{bytes}_m \le B$, and evaluates every point on disjoint held-out tasks against:
-* **`first_last`**: outer transformer layers ($0, L-1, 1, L-2, \dots$) kept in FP16 within budget $B$.
-* **`weight_mse`**: 0–1 knapsack maximizing $\sum_{m \in S} \|W_m - Q(W_m)\|_F^2$ within budget $B$.
-* **`random`**: seeded random selection within budget $B$.
+When module perturbations couple non-additively, 0–1 knapsack can pick modules that help individually under uniform quantization yet interact destructively in combination. `select_greedy_dev_refined()` (`src/quantprobe/optimize.py`) greedily evaluates the top-$k$ sensitivity/MB remaining candidates on `dev_batches` at each step, halting immediately if no candidate produces strictly positive dev KL reduction ($\Delta\text{KL} / \Delta\text{MB} > 0$).
+
+### 2.5 Deployment Exporters & Checkpoint Diffing
+
+- **`src/quantprobe/export.py`**: Translates HF (`model.layers.i.self_attn.{q,k,v,o}_proj`, `mlp.{gate,up,down}_proj`, `lm_head`) and GPT-2 names to GGUF (`blk.i.attn_v.weight`, `blk.i.ffn_down.weight`, `output.weight`) via `hf_to_gguf_tensor_name()`, emitting `llama_quantize.sh` (`--tensor-type`), `torchao_recipe.py` (`Int8WeightOnlyConfig` / `Int4WeightOnlyConfig`), and `quantprobe_recipe.json` (`llm-compressor` ignore/scheme overrides).
+- **`src/quantprobe/compare.py`**: `compare_saved_reports()` and `compare_live_configurations()` quantify KL, perplexity, BPW, Spearman rank shifts, and exact task-by-task `recovered` / `regressed` transitions.
 
 ---
 
-## 3. Controlled Synthetic Validation Scorecard
+## 3. Controlled Synthetic Validation Scorecard (12 Runs)
 
-To verify localization accuracy against known ground-truth failure mechanisms without external model downloads, `benchmarks/synthetic_scorecard.py` trains a 6-layer `TinyTransformerLM` (`d_model=64`, 4 heads, SwiGLU MLP) on interleaved prose and deterministic JSON/arithmetic sequences, then applies **exact function-preserving scale-invariance transforms** ($W_{\text{up}}[c,:] /= \alpha$, $W_{\text{down}}[:,c] *= \alpha$ for MLPs; $W_V[c,:] /= \alpha$, $W_O[:,c] *= \alpha$ for attention) after training so reference predictions remain unchanged while isolating dynamic-range collapse inside the planted bottleneck.
-
-Aggregate metrics across **12 runs** (4 scenarios × 3 seeds `7, 19, 42`, CUDA GTX 1650, `68.75s` total in `benchmarks/results/published_synthetic_scorecard.json`):
+Using 6-layer `TinyTransformerLM` models with post-training function-preserving outlier transforms (4 scenarios × 3 seeds `7, 19, 42`, `benchmarks/results/published_synthetic_scorecard.json`):
 
 | Metric | Result |
 | --- | ---: |
-| **Planted-fault Top-1 & Top-3 Localization Hit Rate** | **9 / 9 (100.0%)** |
+| **Planted-fault Top-1 & Top-3 Localization Recall** | **9 / 9 (100.0%)** |
 | **Mean Spearman $\rho$ (`causal_rescue` vs 1-pass `taylor`)** | **0.335** |
 | **Mean Spearman $\rho$ (`causal_rescue` vs `weight_mse`)** | **0.116** |
 | **Win rate vs `first_last` on `AURC-KL`** | **9 / 9 (100.0%)** |
-| **Win rate vs `weight_mse` on `AURC-KL`** | **6 / 9 (66.7%)** |
-| **Negative control (`clean_control`, INT8) min accuracy / max AURC-KL** | **88.5% (matches ref) / 7.2e-6** |
-
-On `cascade_attention_fragility` (seed 7), quantizing to 4-bit drops accuracy from `92.0%` to `80.2%`. Keeping outer layers (`first_last`, $\le 16\%$ FP16) yields `80.9%` (`AURC-KL = 0.3141`), whereas `quantprobe` identifies `blocks.1.attn.o_proj` at Rank #1 and restores accuracy to **`92.4%` at `3.3%` FP16 (`AURC-KL = 0.0102`, a 30.9× KL reduction)**.
+| **Negative control (`clean_control`, INT8) AURC-KL** | **$\le 7.2 \times 10^{-6}$ (88.5% matches ref)** |
 
 ---
 
-## 4. Empirical Study on Open-Weights Instruct Models
+## 4. Open-Weights Baseline Study (`v0.1` Binary Sweeps)
 
-We evaluate `Qwen2.5-0.5B-Instruct` (24 layers, GQA `14/2`, `vocab_size = 151,936`, 168 target linears) and `SmolLM2-135M-Instruct` (30 layers, GQA `9/3`, `vocab_size = 49,152`, 210 target linears) on a single 4 GB GTX 1650 (`torch 2.8.0+cu128`, `fp16` reference). Splits are strictly disjoint: 16 prose calibration paragraphs, 6 localization dev tasks, and 18 held-out generative tasks (8 JSON/tool schemas, 6 arithmetic expressions, 4 Python functions) plus 8 held-out prose perplexity passages. Peak VRAM remained **2,985.9 MiB** on 0.5B and **1,052.3 MiB** on 135M.
+Evaluated on `Qwen2.5-0.5B-Instruct` (24 layers, `14/2` GQA, `V=151,936`) and `SmolLM2-135M-Instruct` (30 layers, `9/3` GQA, `V=49,152`) over disjoint splits (`calibration_prose`, `localization_dev`, 18 `heldout_test` tasks, `heldout_prose` PPL):
 
-### 4.1 Summary Comparison Across Models and Quantizers
-
-| Run Tag | Ref Pass / PPL | Q0 Pass / PPL / KL | `quantprobe` AURC-KL | `first_last` AURC-KL | `weight_mse` AURC-KL | `random` AURC-KL | `quantprobe` Best $\le 25\%$ Pass |
-| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| `qwen25_05b_int4_rtn` | 100.0% / 123.8 | 77.8% / 201.7 / 0.1059 | **0.0323** | 0.0550 | 0.0498 | 0.0500 | **94.4%** at 24.8% (88.9% at 5%) |
-| `qwen25_05b_int3_rtn` | 100.0% / 123.8 | 0.0% / 2871.2 / 8.2366 | **0.5629** | 0.9801 | 3.9589 | 1.2533 | **27.8%** at 15% (baselines 0.0%) |
-| `qwen25_05b_int3_awq` | 100.0% / 123.8 | 0.0% / 674.6 / 1.4972 | **0.3155** | 0.6054 | 0.4659 | 0.5553 | **22.2%** at 25% (baselines $\le 5.6\%$) |
+| Run Tag | Ref Pass / PPL | Q0 Pass / PPL / KL | `quantprobe` AURC-KL | `first_last` AURC-KL | `weight_mse` AURC-KL | `random` AURC-KL | Key Outcome |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | --- |
+| `qwen25_05b_int4_rtn` | 100.0% / 123.8 | 77.8% / 201.7 / 0.1059 | **0.0323** | 0.0550 | 0.0498 | 0.0500 | **88.9%** at 5% FP16; **94.4%** at 24.8% (`first_last` 55.6%) |
+| `qwen25_05b_int3_rtn` | 100.0% / 123.8 | 0.0% / 2871.2 / 8.2366 | **0.5629** | 0.9801 | 3.9589 | 1.2533 | **27.8%** at 15% FP16; all 3 baselines **0.0%** |
+| `qwen25_05b_int3_awq` | 100.0% / 123.8 | 0.0% / 674.6 / 1.4972 | **0.3155** | 0.6054 | 0.4659 | 0.5553 | **22.2%** at 25% FP16 (`L0.v_proj` shifts to `o_proj`/`gate_proj`) |
 | `smollm2_135m_int3_rtn` | 22.2% / 222.2 | 0.0% / 7678.2 / 2.9054 | **0.5861** | 1.1341 | 1.0198 | 1.1919 | Top-1 AURC **79.0%** vs 68.8% `first_last` |
 
-### 4.2 Key Mechanistic Findings
+Spearman correlation between causal KL sensitivity and `weight_mse` was consistently negative (`-0.048`, `-0.133`, `-0.085`, `-0.009`), confirming why `weight_mse` fails on GQA models (`layers.0.self_attn.v_proj` accounts for `5.8738 / 8.2366` baseline KL on Qwen2.5-0.5B INT3).
 
-1. **Weight MSE Does Not Predict Output Sensitivity:**  
-   Spearman rank correlations between `causal_rescue` KL sensitivity and `weight_mse` are near zero or negative across every model: `-0.048` (`qwen25_05b_int4_rtn`), `-0.133` (`qwen25_05b_int3_rtn`), `-0.085` (`qwen25_05b_int3_awq`), and `-0.009` (`smollm2_135m_int3_rtn`).
-
-2. **GQA `v_proj` / `o_proj` Collapse Under 3-Bit Quantization:**  
-   In `qwen25_05b_int3_rtn`, `model.layers.0.self_attn.v_proj` alone exhibits causal KL sensitivity **`5.8738`** out of `8.2366` baseline KL, followed by attention `o_proj` and `v_proj` layers (`mean_kl_sensitivity`: `v_proj = 0.3687`, `o_proj = 0.2491` vs `up_proj = 0.0701`). Because `weight_mse` prioritizes large MLP matrices, it achieves **`AURC-KL = 3.9589`** (7× worse than `quantprobe`'s `0.5629`) and fails every task up to 25% FP16.
-
-   ![Qwen2.5-0.5B INT3 RTN Layer Sensitivity](docs/figures/layers_qwen25_05b_int3_rtn.svg)
-
-3. **Outer-Layer Heuristics Fail When Faults Sit Mid-Network:**  
-   In `qwen25_05b_int4_rtn`, attention survives 4-bit well (`Top-1 = 94.5%`), shifting bottlenecks to mid-depth MLPs and attention projections (`layers 11, 10, 3, 14`). Keeping 5% FP16 via `quantprobe` lifts task pass rate from `77.8%` to `88.9%` (`16/18`), reaching `94.4%` (`17/18`) at `24.8%` FP16 (`7.16 bpw`). By contrast, `first_last` degrades monotonically from `77.8%` to **`55.6%`** at 25% FP16 (`AURC-task = 0.753` vs `0.935` for `quantprobe`).
-
-4. **Domain-Shift Amplification Persists After Prose-Calibrated AWQ:**  
-   Auditing `calibration_prose` against structured `localization_dev` reveals mean activation kurtosis jumping from `2,635.7` to `6,002.4` on Qwen2.5-0.5B (`140.3×` max channel amplification; `871.8 -> 1,724.5` and `191.0×` on SmolLM2-135M), with outlier-channel overlap around `0.56–0.57`. Applying prose-calibrated AWQ at 3 bits dramatically reduces uniform KL (`8.2366 -> 1.4972`) and perplexity (`2871.2 -> 674.6`), yet uniform task pass rate remains `0.0%`. Crucially, AWQ shifts the residual sensitivity profile away from `layers.0.v_proj` toward `layers.0/1.o_proj` (`0.7821`, `0.7262`) and `gate_proj` (`0.6523`)—demonstrating that mixed-precision keep-masks must be co-adapted to the active quantizer rather than fixed statically.
-
-   ![Qwen2.5-0.5B INT3 AWQ KL Pareto Curve](docs/figures/pareto_kl_qwen25_05b_int3_awq.svg)
+![Qwen2.5-0.5B INT3 RTN Layer Sensitivity](figures/layers_qwen25_05b_int3_rtn.svg)
 
 ---
 
-## 5. Limitations & Future Work
+## 5. Flagship Ablations (`v0.2`)
 
-* **Additive Approximation vs. Multi-Module Coupling:** In `qwen25_05b_int4_rtn`, `quantprobe` peaks at `88.9%` (5% and 10% FP16), dips to `66.7%` at 15%, and reaches `94.4%` at 25%. This non-monotonic step reflects pairwise module interactions not captured by single-module `causal_rescue`; iterative greedy dev-set refinement would resolve coupled blocks at higher search cost.
-* **First-Order Taylor Approximation Quality:** 1-pass `taylor` consistently outperforms `weight_mse` (`Spearman 0.260 vs -0.009` on SmolLM2; `0.096 vs -0.048` on Qwen2.5 INT4), yet remains noisy under severe 3-bit distortion (`0.086`), motivating block-wise or Hessian-weighted extensions for 7B+ models.
-* **Runtime Execution:** `SwitchableQuantLinear` proves exact bit-packed memory savings (`uint8` packing + scale metadata) and runs evaluation sweeps cleanly via transient `cached_eval()` dequantization, rather than fused mixed-precision INT4/FP16 CUDA kernels (a natural next integration target with runtimes like `ferrule` or Marlin).
-* **Evaluation Scale:** Real-model experiments cover 0.135B–0.5B parameter models and 18 deterministic held-out tasks sized to verify end-to-end Pareto sweeps locally within 4 GB VRAM; scaling to 3B–8B models and larger task suites (HumanEval, GSM8K, BFCL) using `--offload-ref` and `--loc-method layer_rescue` or `taylor` is supported directly by the CLI.
+All three ablations executed on NVIDIA GeForce GTX 1650 (4 GB VRAM) via [`benchmarks/flagship_ablation_study.py`](../benchmarks/flagship_ablation_study.py).
+
+### 5.1 Experiment A — Multi-Tier MCKP vs. Local-MSE Multi-Tier vs. Binary (`qwen25_05b_multitier_ablation`)
+
+Runtime `626.1s`, peak VRAM **2,340.2 MiB**, `tier_kl_recovery_dev = {'int3': 0.0, 'int4': 0.9806, 'int8': 1.0, 'ref': 1.0}`:
+
+| Budget | Strategy | Effective BPW | Tier Breakdown (`int3 / int4 / int8 / ref`) | Held-Out KL ↓ | Top-1 Agree ↑ | Prose PPL ↓ | Task Pass ↑ |
+| ---: | --- | ---: | --- | ---: | ---: | ---: | ---: |
+| **3.50 bpw** | **`quantprobe_multitier`** | **3.50** | `75.8% / 24.0% / 0.2% / 0%` | **0.9178** | **76.7%** | **836.7** | **16.7%** (3/18) |
+| 3.50 bpw | `mse_multitier` | 3.50 | `75.0% / 25.0% / 0% / 0%` | 6.2723 | 16.6% | 1211.9 | 0.0% |
+| 3.50 bpw | `quantprobe_binary` | 3.50 | `98.0% / 0% / 0% / 2.0%` | 1.5375 | 61.7% | 1745.6 | 0.0% |
+| **4.00 bpw** | **`quantprobe_multitier`** | **4.00** | `31.0% / 67.5% / 1.5% / 0%` | **0.3741** | **87.7%** | **306.3** | **33.3%** (6/18) |
+| 4.00 bpw | `mse_multitier` | 4.00 | `25.1% / 74.8% / 0.0% / 0%` | 3.8689 | 28.9% | 372.3 | 0.0% |
+| 4.00 bpw | `quantprobe_binary` | 4.00 | `94.1% / 0% / 0% / 5.9%` | 1.2210 | 67.2% | 1286.7 | 0.0% |
+| **4.25 bpw** | **`quantprobe_multitier`** | **4.25** | `0% / 100.0% / 0% / 0%` | **0.1059** | **94.5%** | **201.7** | **77.8%** (14/18) |
+| 4.25 bpw | `mse_multitier` | 4.25 | `1.5% / 98.1% / 0.4% / 0%` | 2.8128 | 48.2% | 210.7 | 0.0% |
+| 4.25 bpw | `quantprobe_binary` | 4.23 | `92.3% / 0% / 0% / 7.7%` | 0.8705 | 74.7% | 1040.5 | 0.0% |
+| **4.75 bpw** | **`quantprobe_multitier`** | **4.75** | `0% / 87.5% / 12.5% / 0%` | 0.0821 | **95.3%** | 181.7 | **88.9%** (16/18) |
+| 4.75 bpw | `mse_multitier` | 4.75 | `0% / 87.6% / 12.4% / 0%` | **0.0703** | 94.1% | **171.9** | 83.3% (15/18) |
+| 4.75 bpw | `quantprobe_binary` | 4.73 | `88.4% / 0% / 0% / 11.6%` | 0.7945 | 80.2% | 971.9 | 5.6% (1/18) |
+
+* **Aggregate strategy AURCs (`3.50–4.75 bpw`):**
+  - `quantprobe_multitier`: `AURC-KL = 0.3440`, `AURC-Top1 = 89.1%`, `AURC-Pass = 54.4%`
+  - `mse_multitier`: `AURC-KL = 3.2732`, `AURC-Top1 = 45.3%`, `AURC-Pass = 16.7%`
+  - `quantprobe_binary`: `AURC-KL = 1.0952`, `AURC-Top1 = 70.9%`, `AURC-Pass = 1.1%`
+* **Live task-transition diff at iso-`4.00 bpw`:** `quantprobe_multitier` protects GQA `attn_k` / `attn_v` at `INT8` (`1.5%` weights) and sensitive blocks at `INT4`, recovering **`test_json_03`, `test_json_04`, `test_math_01`, `test_math_02`, `test_math_06`, `test_py_02`** with **0 regressions** while `mse_multitier` degenerates into token repetition loops (`0/18`).
+
+![Multi-Tier KL Pareto Curve](figures/pareto_kl_qwen25_05b_multitier_ablation.svg)
+
+### 5.2 Experiment B — Domain-Matched AWQ + Multi-Tier MCKP (`qwen25_05b_domain_awq`)
+
+Mixing `localization_dev[:2]` batches with `calibration_prose` during AWQ search (`203.9s`, peak VRAM **2,339.6 MiB**) aligns channel salience (`salience_cosine_sim = 0.980`, `top_outlier_channel_overlap = 0.734`) and drops peak channel overflow amplification from **`140.26×` → `1.00×`** (`mean_awq_sqnr_gap_db = 0.065 dB`):
+
+| Target BPW | Effective BPW | Held-Out KL ↓ | Top-1 Agree ↑ | Prose PPL ↓ | Task Pass ↑ | Tier Allocation (`int3 / int4 / int8 / ref`) |
+| ---: | ---: | ---: | ---: | ---: | ---: | --- |
+| Baseline (`3.25`) | 3.26 | 1.2469 | 68.4% | 942.0 | **5.6%** (vs 0.0% prose-AWQ) | `100.0% / 0% / 0% / 0%` |
+| **`3.75`** | **3.75** | **0.2409** | **90.5%** | **359.1** | **55.6%** (10/18) | `55.8% / 43.0% / 1.2% / 0%` |
+| **`4.25`** | **4.25** | **0.1545** | **91.3%** | **203.3** | **77.8%** (14/18) | `14.4% / 82.4% / 3.1% / 0.1%` |
+
+![Domain-Matched AWQ Tier Breakdown](figures/tiers_qwen25_05b_domain_awq.svg)
+
+### 5.3 Experiment C — Coupled Greedy Dev Refinement (`qwen25_05b_int4_greedy`)
+
+Evaluated on `Qwen2.5-0.5B-Instruct` INT4 RTN (`1091.4s`, peak VRAM **2,510.3 MiB**):
+
+| Keep Ceiling | Additive Knapsack (`quantprobe`) | Coupled Greedy (`quantprobe_greedy`) | Live Diff Summary (at 15% cap) |
+| ---: | --- | --- | --- |
+| 0.0% | `4.25 bpw`, KL `0.1059`, **77.8%** | `4.25 bpw`, KL `0.1059`, **77.8%** | — |
+| 5.0% | `4.84 bpw`, KL `0.0689`, **88.9%** (`195.9` PPL) | **`4.75 bpw`**, KL `0.0629`, **88.9%** (`193.7` PPL) | Same accuracy, lower KL & BPW |
+| **15.0%** | `6.00 bpw`, KL `0.0588`, **66.7%** (dip!) | **`4.72 bpw`** (`4.0%` FP16), KL `0.0646`, **88.9%** | **+22.2% pass** (`-1.28 bpw`), recovers 4 tasks |
+| 25.0% | `7.16 bpw`, KL `0.0450`, **94.4%** | **`4.72 bpw`** (early-stopped), **88.9%** | — |
+
+At 15% FP16 (`6.00 bpw`), additive knapsack recovers enough mid-ranked modules to disturb error cancellation between quantized blocks, losing 4 previously passing tasks. `quantprobe_greedy` stops adding FP16 weights once residual dev-KL decreases turn negative (`4.72 bpw`, 4.0% FP16), cleanly recovering **`test_json_05`, `test_json_06`, `test_math_01`, `test_math_06`** (`0` regressions). Note that keeping non-greedy knapsack remains preferable when higher bit budgets (`25%` -> `94.4%`) are acceptable.
+
+![Greedy Dev Refinement vs Additive Knapsack](figures/pareto_task_qwen25_05b_int4_greedy_refinement.svg)
 
 ---
 
-## 6. Reproducibility
+## 6. Limitations & Reproducibility
 
-All artifacts are committed under `benchmarks/results/`:
-* [`published_synthetic_scorecard.json`](../benchmarks/results/published_synthetic_scorecard.json)
-* [`published_real_summary.json`](../benchmarks/results/published_real_summary.json)
-* [`published_qwen25_05b_int4_rtn.json`](../benchmarks/results/published_qwen25_05b_int4_rtn.json)
-* [`published_qwen25_05b_int3_rtn.json`](../benchmarks/results/published_qwen25_05b_int3_rtn.json)
-* [`published_qwen25_05b_int3_awq.json`](../benchmarks/results/published_qwen25_05b_int3_awq.json)
-* [`published_smollm2_135m_int3_rtn.json`](../benchmarks/results/published_smollm2_135m_int3_rtn.json)
+* **Execution Engine:** `SwitchableQuantLinear` demonstrates exact physical bit-packing (`uint8` codes + `fp16` group metadata) and runs fast cached evals via transient dequantization, leaving fused INT3/INT4/INT8/FP16 GEMM CUDA kernel dispatch to external runtimes via `quantprobe export`.
+* **Dev Set Requirements for Greedy Lookahead & AWQ Mixing:** Domain-matched AWQ and greedy early stopping assume a tiny representative dev probe (`localization_dev`) separate from final evaluation (`heldout_test`).
+* **Model & Benchmark Scale:** Experiments focus on locally verifiable 0.135B–0.5B instruct models within a 4 GB consumer GPU ceiling; scaling to 7B+ checkpoints with `--offload-ref` and `--loc-method layer_rescue` uses the exact same API and CLI flags.
+
+### Reproducibility Manifest
+
+- [`published_flagship_ablation_summary.json`](../benchmarks/results/published_flagship_ablation_summary.json)
+- [`published_qwen25_05b_multitier_ablation.json`](../benchmarks/results/published_qwen25_05b_multitier_ablation.json)
+- [`published_qwen25_05b_domain_awq.json`](../benchmarks/results/published_qwen25_05b_domain_awq.json)
+- [`published_qwen25_05b_int4_greedy.json`](../benchmarks/results/published_qwen25_05b_int4_greedy.json)
+- [`recipes/qwen25_05b_multitier_400bpw/`](../benchmarks/results/recipes/qwen25_05b_multitier_400bpw/quantprobe_recipe.json)
+- [`published_real_summary.json`](../benchmarks/results/published_real_summary.json)
+- [`published_synthetic_scorecard.json`](../benchmarks/results/published_synthetic_scorecard.json)

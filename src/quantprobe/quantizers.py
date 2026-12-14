@@ -385,9 +385,12 @@ class SwitchableQuantLinear(nn.Module):
         self.out_features = ref_linear.out_features
         self.cfg = cfg
         self.offload_ref_to_cpu = offload_ref_to_cpu
+        self.base_tier: str = f"int{cfg.bits}"
         self.mode: PrecisionMode = "quant"
+        self.active_tier: str = self.base_tier
         self._eval_cache_enabled: bool = False
         self._cached_q_weight: torch.Tensor | None = None
+        self._cached_q_tier: str | None = None
 
         w_ref = ref_linear.weight.detach()
         self.ref_dtype = w_ref.dtype
@@ -405,6 +408,7 @@ class SwitchableQuantLinear(nn.Module):
             self.bias_buf = None
 
         self.quant_state = quantize_weight_matrix(w_ref, cfg, input_scale=input_scale)
+        self.tier_states: dict[str, QuantizedWeightState] = {self.base_tier: self.quant_state}
         # Keep packed buffers registered so .to(device) moves them automatically
         self.register_buffer("_packed_codes", self.quant_state.packed_codes, persistent=False)
         self.register_buffer("_scales", self.quant_state.scales, persistent=False)
@@ -419,16 +423,68 @@ class SwitchableQuantLinear(nn.Module):
 
     def set_mode(self, mode: PrecisionMode) -> None:
         self.mode = mode
+        self.active_tier = "ref" if mode == "ref" else self.base_tier
+
+    def get_or_create_tier_state(self, tier: str) -> QuantizedWeightState:
+        """Return (or lazily pack) a QuantizedWeightState for `int2`/`int3`/`int4`/`int8`."""
+        norm_tier = self.base_tier if tier == "quant" else tier
+        if norm_tier in self.tier_states:
+            return self.tier_states[norm_tier]
+        if not norm_tier.startswith("int"):
+            raise ValueError(f"Unsupported tier '{tier}'; expected 'ref', 'quant', or 'int<bits>'")
+        bits = int(norm_tier.removeprefix("int"))
+        tier_cfg = QuantConfig(
+            bits=bits,
+            group_size=self.cfg.group_size,
+            symmetric=self.cfg.symmetric,
+            method="rtn",
+            clip_percentile=self.cfg.clip_percentile,
+        )
+        target_dev = self._packed_codes.device
+        w_src = self.ref_weight
+        if w_src.device != target_dev and target_dev.type == "cuda":
+            w_src = w_src.to(target_dev)
+        state = quantize_weight_matrix(w_src, tier_cfg, input_scale=self._input_scale)
+        if state.packed_codes.device != target_dev:
+            state.packed_codes = state.packed_codes.to(target_dev)
+            state.scales = state.scales.to(target_dev)
+            if state.zeros is not None:
+                state.zeros = state.zeros.to(target_dev)
+            if state.input_scale is not None:
+                state.input_scale = state.input_scale.to(target_dev)
+        self.tier_states[norm_tier] = state
+        return state
+
+    def set_tier(self, tier: str) -> None:
+        if tier == "ref":
+            self.mode = "ref"
+            self.active_tier = "ref"
+            return
+        norm_tier = self.base_tier if tier == "quant" else tier
+        self.get_or_create_tier_state(norm_tier)
+        self.mode = "quant"
+        self.active_tier = norm_tier
+
+    def tier_storage_bytes(self, tier: str) -> int:
+        if tier == "ref":
+            return self.ref_storage_bytes
+        return self.get_or_create_tier_state(tier).storage_bytes()
+
+    def tier_weight_mse(self, tier: str) -> float:
+        if tier == "ref":
+            return 0.0
+        return self.get_or_create_tier_state(tier).weight_mse
 
     def set_eval_cache(self, enabled: bool) -> None:
         self._eval_cache_enabled = enabled
         if not enabled:
             self._cached_q_weight = None
+            self._cached_q_tier = None
 
     def active_weight_bytes(self) -> int:
-        if self.mode == "ref":
+        if self.mode == "ref" or self.active_tier == "ref":
             return self.ref_storage_bytes
-        return self.quant_state.storage_bytes()
+        return self.get_or_create_tier_state(self.active_tier).storage_bytes()
 
     def extra_fp16_bytes(self) -> int:
         """Additional weight bytes incurred if kept in reference precision instead of quantized."""
@@ -449,14 +505,28 @@ class SwitchableQuantLinear(nn.Module):
             bias = bias.to(device=x.device, dtype=x.dtype)
 
         if self.mode == "ref":
+            if (
+                self._eval_cache_enabled
+                and self._cached_q_weight is not None
+                and self._cached_q_tier == "ref"
+                and (
+                    self._cached_q_weight.device == x.device
+                    and self._cached_q_weight.dtype == x.dtype
+                )
+            ):
+                return F.linear(x, self._cached_q_weight, bias)
             w = self.ref_weight
             if w.device != x.device or w.dtype != x.dtype:
                 w = w.to(device=x.device, dtype=x.dtype)
+                if self._eval_cache_enabled:
+                    self._cached_q_weight = w
+                    self._cached_q_tier = "ref"
             return F.linear(x, w, bias)
 
         if (
             self._eval_cache_enabled
             and self._cached_q_weight is not None
+            and self._cached_q_tier == self.active_tier
             and (
                 self._cached_q_weight.device == x.device and self._cached_q_weight.dtype == x.dtype
             )
@@ -464,9 +534,11 @@ class SwitchableQuantLinear(nn.Module):
             w_q = self._cached_q_weight
         else:
             self._sync_quant_state_refs()
-            w_q = self.quant_state.dequantize(dtype=x.dtype, device=x.device)
+            active_state = self.get_or_create_tier_state(self.active_tier)
+            w_q = active_state.dequantize(dtype=x.dtype, device=x.device)
             if self._eval_cache_enabled:
                 self._cached_q_weight = w_q
+                self._cached_q_tier = self.active_tier
 
         if self._input_scale is not None:
             s = self._input_scale.to(device=x.device, dtype=x.dtype)
@@ -580,6 +652,11 @@ class MixedPrecisionModel:
         self.modules: dict[str, SwitchableQuantLinear] = {}
         self._eval_cache_depth: int = 0
 
+        if any(isinstance(m, SwitchableQuantLinear) for m in model.modules()):
+            raise ValueError(
+                "Model already contains SwitchableQuantLinear modules; pass an unwrapped model."
+            )
+
         targets = iter_target_linears(model, include_lm_head=include_lm_head)
         target_names = {name for name, _ in targets}
 
@@ -629,6 +706,40 @@ class MixedPrecisionModel:
         q_set = set(quant_names)
         for name, mod in self.modules.items():
             mod.set_mode("quant" if name in q_set else "ref")
+
+    def prepare_tiers(self, tiers: tuple[str, ...] | list[str]) -> None:
+        """Pre-pack alternate precision tiers (e.g. ('int3', 'int4', 'int8')) for all modules."""
+        for mod in self.modules.values():
+            for t in tiers:
+                if t != "ref":
+                    mod.get_or_create_tier_state(t)
+
+    def set_precision_map(self, tier_map: dict[str, str], default_tier: str | None = None) -> None:
+        """Apply per-module precision tiers (`'ref'`, `'int8'`, `'int4'`, `'int3'`, `'int2'`)."""
+        fallback = default_tier if default_tier is not None else f"int{self.cfg.bits}"
+        for name, mod in self.modules.items():
+            mod.set_tier(tier_map.get(name, fallback))
+
+    def active_tier_map(self) -> dict[str, str]:
+        return {name: mod.active_tier for name, mod in self.modules.items()}
+
+    def tier_breakdown(self) -> dict[str, dict[str, float]]:
+        counts: dict[str, int] = {}
+        weights_by_tier: dict[str, int] = {}
+        total_w = 0
+        for mod in self.modules.values():
+            t = mod.active_tier
+            w = mod.num_weights()
+            total_w += w
+            counts[t] = counts.get(t, 0) + 1
+            weights_by_tier[t] = weights_by_tier.get(t, 0) + w
+        return {
+            t: {
+                "num_modules": float(counts[t]),
+                "weight_fraction": weights_by_tier[t] / max(1, total_w),
+            }
+            for t in sorted(counts)
+        }
 
     @contextmanager
     def cached_eval(self) -> Iterator[None]:
@@ -699,6 +810,7 @@ class MixedPrecisionModel:
                     "weight_sqnr_db": mod.quant_state.weight_sqnr_db,
                     "is_tied": name in self._tied_ref_modules,
                     "mode": mod.mode,
+                    "active_tier": mod.active_tier,
                 }
             )
         return rows

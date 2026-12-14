@@ -156,6 +156,10 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
     font-size: 12px;
   }
   .tok-row.selected { border-color: var(--accent); background: #11283c; }
+  .tier-row { display: grid; grid-template-columns: 230px 1fr 130px; gap: 12px; align-items: center; margin-bottom: 10px; font-family: var(--mono); font-size: 12px; }
+  .tier-bar { display: flex; height: 22px; border-radius: 6px; overflow: hidden; border: 1px solid var(--border); background: #0d141d; }
+  .code-block { background: #0d141d; border: 1px solid var(--border); border-radius: 8px; padding: 14px; font-family: var(--mono); font-size: 11.5px; line-height: 1.5; overflow-x: auto; white-space: pre; color: #dbeafe; margin: 0; max-height: 320px; }
+  @media (max-width: 720px) { .tier-row { grid-template-columns: 1fr; } }
 </style>
 </head>
 <body>
@@ -239,6 +243,30 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
     </section>
   </div>
 
+  <section class="panel" id="multitier-panel">
+    <div class="panel-head">
+      <h2 class="panel-title">Multi-Tier Precision Allocation</h2>
+      <div class="subtitle" id="multitier-meta"></div>
+    </div>
+    <p class="panel-desc">Parameter allocation across INT2 / INT3 / INT4 / INT8 / FP16 tiers per Pareto configuration.</p>
+    <div id="multitier-bars"></div>
+    <div class="legend" id="multitier-legend"></div>
+  </section>
+
+  <section class="panel" id="export-panel">
+    <div class="panel-head">
+      <h2 class="panel-title">Deployment Export Recipes (llama.cpp / torchao / llm-compressor)</h2>
+      <div class="actions">
+        <button class="active" id="btn-exp-gguf">llama.cpp</button>
+        <button id="btn-exp-torchao">torchao</button>
+        <button id="btn-exp-vllm">llm-compressor</button>
+        <button id="btn-copy-recipe">Copy</button>
+      </div>
+    </div>
+    <div class="subtitle" id="export-meta" style="margin-bottom:10px;"></div>
+    <pre class="code-block" id="export-code"></pre>
+  </section>
+
   <section class="panel" id="calib-panel">
     <div class="panel-head">
       <h2 class="panel-title">Calibration Shift &amp; Outlier Channel Audit</h2>
@@ -298,8 +326,17 @@ const pts = opt.points || [];
 const q0 = pts.find(p => p.target_keep_ratio === 0);
 const qRef = pts.find(p => p.target_keep_ratio === 1);
 const qpLow = pts
-  .filter(p => p.strategy === "quantprobe" && p.target_keep_ratio > 0 && p.target_keep_ratio <= 0.20)
-  .sort((a, b) => ((b.task_pass_rate ?? b.heldout_top1_agreement) - (a.task_pass_rate ?? a.heldout_top1_agreement)))[0];
+  .filter(p =>
+    ["quantprobe_multitier", "quantprobe_greedy", "quantprobe"].includes(p.strategy) &&
+    p.achieved_ref_fraction < 0.99 &&
+    (p.target_keep_ratio > 1.0 ? p.effective_bpw <= 5.25 : p.target_keep_ratio > 0 && p.target_keep_ratio <= 0.25)
+  )
+  .sort((a, b) => {
+    const ta = a.task_pass_rate ?? a.heldout_top1_agreement;
+    const tb = b.task_pass_rate ?? b.heldout_top1_agreement;
+    if (Math.abs(tb - ta) > 1e-6) return tb - ta;
+    return a.heldout_kl - b.heldout_kl;
+  })[0];
 
 const cardSpecs = [
   {
@@ -339,6 +376,11 @@ cardsEl.innerHTML = cardSpecs.map(c => `
 // Pareto SVG chart
 const STRAT_COLORS = {
   quantprobe: "#34d399",
+  quantprobe_multitier: "#34d399",
+  quantprobe_greedy: "#2dd4bf",
+  quantprobe_binary: "#60a5fa",
+  mse_multitier: "#f59e0b",
+  uniform_int4: "#94a3b8",
   first_last: "#38bdf8",
   weight_mse: "#fbbf24",
   random: "#f87171"
@@ -570,6 +612,118 @@ function renderCalibration() {
   `).join("");
 }
 renderCalibration();
+
+// Multi-tier allocation bars
+function renderMultiTier() {
+  const panel = document.getElementById("multitier-panel");
+  const tierPts = pts.filter(p => p.tier_breakdown && Object.keys(p.tier_breakdown).length > 0);
+  if (!tierPts.length) {
+    panel.style.display = "none";
+    return;
+  }
+  const TIER_COLORS = { ref: "#34d399", int8: "#38bdf8", int4: "#a78bfa", int3: "#fbbf24", int2: "#f87171" };
+  const TIER_ORDER = ["ref", "int8", "int4", "int3", "int2"];
+  document.getElementById("multitier-meta").textContent = `${tierPts.length} multi-tier configurations evaluated`;
+  document.getElementById("multitier-bars").innerHTML = tierPts.map(p => {
+    const tb = p.tier_breakdown || {};
+    const tierFrac = t => {
+      const v = tb[t];
+      if (!v) return 0;
+      return typeof v === "object" ? Number(v.weight_fraction || 0) : Number(v || 0);
+    };
+    const segs = TIER_ORDER.filter(t => tierFrac(t) > 0.001).map(t => {
+      const w = (tierFrac(t) * 100).toFixed(1);
+      return `<div style="width:${w}%;background:${TIER_COLORS[t] || '#64748b'};display:flex;align-items:center;justify-content:center;color:#0b1017;font-weight:700;font-size:10px;" title="${t}: ${w}%">${Number(w) >= 8 ? t : ""}</div>`;
+    }).join("");
+    const metric = p.task_pass_rate !== null && p.task_pass_rate !== undefined
+      ? `${pct(p.task_pass_rate)} · KL ${fmt(p.heldout_kl, 3)}`
+      : `KL ${fmt(p.heldout_kl, 3)}`;
+    return `<div class="tier-row">
+      <div>${p.strategy} (${fmt(p.effective_bpw, 2)} bpw)</div>
+      <div class="tier-bar">${segs}</div>
+      <div style="text-align:right">${metric}</div>
+    </div>`;
+  }).join("");
+  document.getElementById("multitier-legend").innerHTML = TIER_ORDER
+    .map(t => `<span class="legend-item"><span class="dot" style="background:${TIER_COLORS[t]}"></span>${t.toUpperCase()}</span>`)
+    .join("");
+}
+renderMultiTier();
+
+// Deployment export recipe preview
+function renderExportPanel() {
+  const panel = document.getElementById("export-panel");
+  const codeEl = document.getElementById("export-code");
+  const metaEl = document.getElementById("export-meta");
+  const savedExp = DATA.exports || null;
+
+  let recipes = null;
+  if (savedExp && savedExp.llamacpp && savedExp.torchao && savedExp.llm_compressor) {
+    recipes = {
+      meta: savedExp.meta || {},
+      gguf: savedExp.llamacpp.command || "",
+      torchao: savedExp.torchao.python_snippet || "",
+      vllm: JSON.stringify(savedExp.llm_compressor, null, 2)
+    };
+  } else if (qpLow) {
+    const baseBits = (DATA.quant_config && DATA.quant_config.bits) || 4;
+    const baseTier = `int${baseBits}`;
+    const pMap = qpLow.precision_map || Object.fromEntries((loc.modules || []).map(m => [m.name, (qpLow.ref_modules || []).includes(m.name) ? "ref" : baseTier]));
+    const GGUF_T = { ref: "f16", int8: "q8_0", int4: "q4_k", int3: "q3_k", int2: "iq2_xs" };
+    const HF_PROJ = { q_proj: "attn_q", k_proj: "attn_k", v_proj: "attn_v", o_proj: "attn_output", gate_proj: "ffn_gate", up_proj: "ffn_up", down_proj: "ffn_down", c_attn: "attn_qkv", c_fc: "ffn_up" };
+    const toGguf = name => {
+      const clean = name.replace(/\.weight$/, "");
+      if (clean === "lm_head" || clean === "output") return "output.weight";
+      const m = clean.match(/(?:layers|blocks|h)\.(\d+)\./);
+      const leaf = clean.split(".").pop();
+      if (m) {
+        const p = leaf === "c_proj" ? (clean.includes(".attn.") ? "attn_output" : "ffn_down") : (HF_PROJ[leaf] || leaf);
+        return `blk.${m[1]}.${p}.weight`;
+      }
+      return `${clean}.weight`;
+    };
+    const flags = Object.entries(pMap).filter(([, t]) => t !== baseTier).sort(([a], [b]) => a.localeCompare(b))
+      .map(([n, t]) => `--tensor-type ${toGguf(n)}=${GGUF_T[t] || "f16"}`);
+    const basePreset = { int2: "IQ2_XS", int3: "Q3_K_M", int4: "Q4_K_M", int8: "Q8_0" }[baseTier] || "Q4_K_M";
+    const stem = String(DATA.model || DATA.scenario || "model").split("/").pop().replace(/[^A-Za-z0-9._-]+/g, "-");
+    const ggufCmd = ["llama-quantize", ...flags, `${stem}-f16.gguf`, `${stem}-quantprobe-${basePreset.toLowerCase()}.gguf`, basePreset].join(" \\\n  ");
+    const refs = Object.entries(pMap).filter(([, t]) => t === "ref").map(([n]) => n).sort();
+    const int8s = Object.entries(pMap).filter(([, t]) => t === "int8").map(([n]) => n).sort();
+    const taoSnippet = `KEEP_REF_MODULES = set(${JSON.stringify(refs, null, 2)})\nINT8_MODULES = set(${JSON.stringify(int8s, null, 2)})\n# Apply Int8WeightOnlyConfig to INT8_MODULES and Int4WeightOnlyConfig elsewhere`;
+    const schemeOverrides = Object.fromEntries(Object.entries(pMap).filter(([, t]) => t !== "ref").map(([n, t]) => [n, t === "int8" ? "W8A16" : (t === "int4" ? "W4A16" : t.toUpperCase())]));
+    recipes = {
+      meta: { strategy: qpLow.strategy, effective_bpw: qpLow.effective_bpw, overrides: flags.length },
+      gguf: ggufCmd,
+      torchao: taoSnippet,
+      vllm: JSON.stringify({ ignore: refs, scheme_overrides: schemeOverrides }, null, 2)
+    };
+  }
+
+  if (!recipes) {
+    panel.style.display = "none";
+    return;
+  }
+  let expTab = "gguf";
+  const showExp = () => {
+    codeEl.textContent = recipes[expTab] || "";
+    const m = recipes.meta || {};
+    metaEl.textContent = `strategy=${m.strategy || "?"} · effective=${fmt(m.effective_bpw, 2)} bpw · run 'quantprobe export <results.json>' to write files`;
+  };
+  showExp();
+  const tabBtns = { gguf: "btn-exp-gguf", torchao: "btn-exp-torchao", vllm: "btn-exp-vllm" };
+  Object.entries(tabBtns).forEach(([key, bid]) => {
+    document.getElementById(bid).addEventListener("click", () => {
+      expTab = key;
+      Object.values(tabBtns).forEach(id => document.getElementById(id).classList.remove("active"));
+      document.getElementById(bid).classList.add("active");
+      showExp();
+    });
+  });
+  document.getElementById("btn-copy-recipe").addEventListener("click", async () => {
+    try { await navigator.clipboard.writeText(codeEl.textContent); } catch (_) {}
+  });
+}
+renderExportPanel();
 </script>
 </body>
 </html>

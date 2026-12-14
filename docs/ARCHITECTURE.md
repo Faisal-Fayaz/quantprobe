@@ -1,36 +1,37 @@
 # Architecture
 
-`quantprobe` separates the workflow into four composable layers so any PyTorch or HuggingFace causal language model can be quantized, probed, audited, and surgically repaired without copying full weights across experiments.
+`quantprobe` separates quantization diagnosis and mixed-precision repair into six modular components so any PyTorch or HuggingFace causal language model can be quantized, probed across precision tiers, exported to external runtimes, and compared cleanly without duplicating weight tensors.
 
-## 1. Bit-Packed Switchable Linear Wrapper (`quantizers.py`)
+## 1. Multi-Tier Bit-Packed Wrapper (`quantizers.py`)
 
-Every targeted `nn.Linear` module is replaced in-place by `SwitchableQuantLinear`, which stores:
-- **`ref_weight`** (`fp16` / `fp32`, optionally offloaded to CPU pinned memory)
-- **`quant_state`** (`uint8` bit-packed codes for 2/3/4/8-bit weights + `fp16` group scales/zeros + optional AWQ per-input-channel salience scale `input_scale`)
+Every targeted `nn.Linear` module is replaced in-place by `SwitchableQuantLinear`, storing:
+- **`ref_weight`** (`fp16` / `fp32`, optionally offloaded to CPU via `offload_ref_to_cpu=True`)
+- **`quant_state` & `tier_states`** (`uint8` bit-packed codes for `int2`, `int3`, `int4`, `int8` + `fp16` group scales/zeros + optional AWQ per-input-channel salience scale `input_scale`)
 
-Switching a module between `"ref"` and `"quant"` flips a mode flag with zero allocation or re-quantization overhead. Exact memory accounting (`weight_footprint()`) computes active storage bytes including scales, zero-points, and salience vectors rather than assuming ideal `b`-bit density.
+Switching precision (`set_mode`, `set_precision_map`, `prepare_tiers`) toggles active tiers without re-allocating model topology. Inside `cached_eval()`, dequantized matrices are cached cleanly per `(device, dtype, active_tier)` without evicting quantized buffers when GPU-resident reference weights run. `weight_footprint()` accounts for packed codes plus scale/zero metadata, and tied `embed_tokens`/`lm_head` pointers are detected via `data_ptr()`.
 
 ## 2. Paired Divergence Tracer (`trace.py` & `adapters.py`)
 
-`inspect_model_structure()` resolves ordered transformer blocks, `final_norm`, and `lm_head` across HuggingFace architectures (Qwen2, Llama, SmolLM2, GPT-2) and `TinyTransformerLM`.
+`inspect_model_structure()` resolves ordered transformer blocks, `final_norm`, and `lm_head` across HuggingFace causal LMs (Qwen2, Llama, SmolLM2, GPT-2) and `TinyTransformerLM`.
 
-`trace_divergence()` executes aligned `"ref"` and `"quant"` forward passes and computes:
-- **Token-level metrics**: KL divergence, Jensen-Shannon divergence, Top-1 flip rate, Top-5 recall, and logit-margin collapse (`top1 - top2`).
-- **Residual-stream drift**: cosine distance, relative $L_2$ error, SQNR (dB), and layer-to-layer error amplification.
-- **Streaming Logit-Lens**: projects hidden states through `final_norm + lm_head` in 32-token chunks per layer so peak VRAM remains small even on 150k+ vocabulary models.
+`trace_divergence()` aligns `"ref"` and candidate passes (supporting both binary `ref_override_names` and full multi-tier `precision_map`, restoring active module state on exit) and records token KL/JS, Top-1 flips, margin collapse, residual drift, and chunked (32-token) streaming logit-lens divergence.
 
-## 3. Fault Localization (`localize.py`)
+## 3. Fault Localization & Calibration Shift (`localize.py` & `calibration.py`)
 
-Four complementary attribution methods rank linear modules by impact on output KL divergence:
-- `causal_rescue`: keep only module $m$ in reference precision while all others remain quantized; measures $\text{KL}_{\text{all-quant}} - \text{KL}_{\text{rescue}(m)}$.
-- `causal_fault`: quantize only module $m$; measures direct fault injection $\text{KL}_{\text{fault}(m)}$.
-- `layer_rescue`: block-level rescue distributing block KL recovery across constituent modules in $O(L)$ passes.
-- `taylor`: single-pass $O(1)$ first-order attribution via $|\langle \nabla_{y_m} \text{KL},\, x_q (W_{\text{ref}} - W_q)^\top \rangle|$ without allocating parameter gradients.
+- **`localize_faults()`** implements counterfactual `causal_rescue`, `causal_fault`, $O(L)$ `layer_rescue`, and single-pass parameter-gradient-free `taylor` attribution, alongside Spearman correlations against `weight_mse` and `weight_rel_l2`.
+- **`audit_calibration_shift()`** compares activation kurtosis, $>6\sigma$ outlier spikes, channel peak overflow rates, salience cosine similarity, and AWQ output SQNR gaps across prose vs. structured tasks (evaluating AWQ math directly on the device of `_packed_codes` even when `ref_weight` is offloaded).
 
-`LocalizationReport` computes Spearman rank correlations against weight MSE and weight relative $L_2$ so users can quantify when naive weight heuristics disagree with true behavioral sensitivity.
+## 4. Surgical Precision Optimizers (`optimize.py`)
 
-## 4. Calibration Shift & Pareto Repair (`calibration.py` & `optimize.py`)
+- **Binary Knapsack & Baselines (`optimize_mixed_precision`):** solves exact `extra_fp16_bytes` 0–1 knapsack vs. `first_last`, `weight_mse`, and `random`.
+- **Coupled Greedy Refinement (`select_greedy_dev_refined`):** iteratively evaluates top remaining sensitivity/MB candidates on `dev_batches` and stops early when no candidate produces positive dev-KL drop.
+- **Floor-Aware Multi-Tier MCKP (`select_multi_tier_mckp`, `optimize_multi_tier_precision`):** raises uniform tier floor (`auto_floor=True`) once budget exceeds a higher uniform tier, calibrates per-tier causal recovery on dev batches (`estimate_tier_kl_recovery`), and solves Multiple-Choice Knapsack DP across `{int3, int4, int8, ref}` vs. `mse_multitier` and `quantprobe_binary`.
 
-`audit_calibration_shift()` contrasts activation kurtosis, $>6\sigma$ outlier rates, per-channel peak overflow rates, and calibration-vs-target AWQ output SQNR gaps across disjoint corpora (e.g., natural-language prose vs. structured JSON/code).
+## 5. Deployment Exporters & Diffing (`export.py` & `compare.py`)
 
-`optimize_mixed_precision()` solves a budget-constrained 0–1 knapsack maximizing sensitivity within an exact `extra_fp16_bytes` ceiling and compares `quantprobe` against `first_last`, `weight_mse`, and `random` baselines on held-out evaluation tasks.
+- **`export.py`**: converts HF/GPT-2 module paths into GGUF tensor names (`hf_to_gguf_tensor_name`) and emits `llama_quantize.sh` (`--tensor-type` overrides), `torchao_recipe.py` (`Int8WeightOnlyConfig` / `Int4WeightOnlyConfig`), and `quantprobe_recipe.json` (`llm-compressor` ignore/scheme overrides).
+- **`compare.py`**: diffs saved JSON reports (`compare_saved_reports`) or live tier configurations (`compare_live_configurations`) to surface Spearman sensitivity shifts and task-level `recovered` / `regressed` transitions.
+
+## 6. High-Level API, CLI & Interactive Report (`api.py`, `cli.py`, `report.py`)
+
+`probe_model()` orchestrates end-to-end quantization, tracing, localization, domain-shift audit, binary or multi-tier optimization, and recipe export in one call, powering `quantprobe audit`. The CLI additionally provides offline `demo`, `export`, `diff`, and `report` subcommands, rendering a zero-dependency interactive dark-mode `report.html` with stacked multi-tier allocation bars and copy-ready deployment snippets.

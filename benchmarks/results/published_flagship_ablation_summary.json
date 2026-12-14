@@ -1,0 +1,381 @@
+{
+  "multitier_ablation": {
+    "runtime_seconds": 626.1,
+    "uniform_int4": {
+      "effective_bpw": 4.25,
+      "active_mb": 181.2890625,
+      "heldout_kl": 0.10594034194946289,
+      "top1_agreement": 0.9446640610694885,
+      "task_pass_rate": 0.7777777777777778,
+      "perplexity": 201.70870759229476
+    },
+    "iso_400_diff_summary": {
+      "kl_a": 3.8688530921936035,
+      "kl_b": 0.3740801513195038,
+      "kl_delta": -3.4947729408740997,
+      "task_pass_a": 0.0,
+      "task_pass_b": 0.3333333333333333,
+      "task_pass_delta": 0.3333333333333333,
+      "ppl_a": 372.3294813335199,
+      "ppl_b": 306.28134617238976,
+      "bpw_a": 4.0,
+      "bpw_b": 4.0,
+      "bpw_delta": 0.0
+    },
+    "iso_400_transitions": {
+      "recovered": [
+        {
+          "task_id": "test_json_03",
+          "category": "json",
+          "passed_a": false,
+          "passed_b": true,
+          "reason_a": "no_json_object",
+          "reason_b": "ok",
+          "preview_a": "What is not allowed to be disabled to be disabled to be disabled to be \"disabled\" to \"disabled\" to be \"disabled\" to \" disabled\" to \" disable",
+          "preview_b": "```json {   \"tool\": \"pytorch\",   \"args\": {     \"owner\": \"\",     \"limit\": 10   } } ``` ```json {   \"tool\": \"pytorch\",   \"args\": {     \"owner\""
+        },
+        {
+          "task_id": "test_json_04",
+          "category": "json",
+          "passed_a": false,
+          "passed_b": true,
+          "reason_a": "no_json_object",
+          "reason_b": "ok",
+          "preview_a": "Customize \"attribute\" \"attribute\" \"attribute\" \"attribute\" \"attribute\" \"attribute\" \"attribute\" \"attribute\" \"attribute\" \"attribute\" \"attribute",
+          "preview_b": "```json {   \"currency\": \"USD\",   \"amount\": 250,   \"approved\": true } ```  ```json {   \"currency\": \"USD\",   \"amount\": 250,   \"approved\": fals"
+        },
+        {
+          "task_id": "test_math_01",
+          "category": "arithmetic",
+          "passed_a": false,
+          "passed_b": true,
+          "reason_a": "wrong_int:got_100000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000_exp_322",
+          "reason_b": "ok",
+          "preview_a": "What should be able to answer:10000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+          "preview_b": "To compute $24 \\times 15 - 38$, we first need to perform multiplication and subtraction operations.  Let's break it down:  $24 \\times 15 = 3"
+        },
+        {
+          "task_id": "test_math_02",
+          "category": "arithmetic",
+          "passed_a": false,
+          "passed_b": true,
+          "reason_a": "wrong_int:got_1_exp_294",
+          "reason_b": "ok",
+          "preview_a": "Name\u5bf9\u5e94\u5e94\u5e94\u7b54  \u53bf  \u5e8f  5   5   \"1\" \"1\" \"1\" \"1\" \"1\" \"1\" \"1\" \"1\" \"1\" \"1\" \"1\" \"1\" \"1\" \"1\" \" \" \" \" \" \" \" \" \" \" \" \" \" \" \" \" \" \" \" \" \" \" \" \" \" \" \" \" \" \"",
+          "preview_b": "Let's compute \\( (19 + 23) \\times 7 \\):  First, add the numbers:  \\( 19 + 23 = 42 \\)  Then, multiply that sum by 7:  \\( 42 \\times 7 = 294 \\)"
+        },
+        {
+          "task_id": "test_math_06",
+          "category": "arithmetic",
+          "passed_a": false,
+          "passed_b": true,
+          "reason_a": "wrong_int:got_1_exp_116",
+          "reason_b": "ok",
+          "preview_a": "500 + 400 - 100 5000 + 600 400 + 100 + 100 + 100 + 100 + 100 + 100 + 100 100 100 100 100 100 100 100 100 100 100 100 100 100 100 100 100 100",
+          "preview_b": "To compute \\(500 - 3 \\times 128\\), follow these steps:  1. **Subtract** the number represented by the asterisk (represented by the symbol) f"
+        },
+        {
+          "task_id": "test_py_02",
+          "category": "python",
+          "passed_a": false,
+          "passed_b": true,
+          "reason_a": "syntax_error:invalid syntax",
+          "reason_b": "ok",
+          "preview_a": "Is not even? What are they? Are They - How > > Is > > > > > > > > > > > > > > > > > > > > > > > > > > > > > > > > > > > > > > > > > > > > > ",
+          "preview_b": "```python def is_even(n):     return n % 2 == 0 ``` ```python def is_even(n):     return n % 2 == 0  # or you can also use: # def is_even(n)"
+        }
+      ],
+      "regressed": [],
+      "unchanged": [
+        {
+          "task_id": "test_json_01",
+          "category": "json",
+          "passed_a": false,
+          "passed_b": false,
+          "reason_a": "no_json_object",
+          "reason_b": "no_json_object",
+          "preview_a": "Customize `\"\"` \"password\" \"_\"` \"_\"` \"_\"` \"_\"` \"_\"` \"_\"` \"_\"` \"_\"` \"_\"` \"_\"` \"_\"` `\"name\"`\"`\"`\"`\"`\"`\"`\"`\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"",
+          "preview_b": "```json \"database\": \"3\",   \"replicas\": 3,   \"backup\": true,   \"enabled\": false,   \"type\": \"postgres\",   \"version\": \"12345678901\" ```  ```jso"
+        },
+        {
+          "task_id": "test_json_02",
+          "category": "json",
+          "passed_a": false,
+          "passed_b": false,
+          "reason_a": "no_json_object",
+          "reason_b": "no_json_object",
+          "preview_a": "`true` value required `false` `24` `\"true\"` `\"38\" \"24\" `\"12\" \"24\" `\"12\"` +\"+24\" +\"+\"+\"+\"+\"+\"+\"+\"+\"+\"+\"+\" \"+\" \"+\" \"+\" \"+\" \"+\" \"+\" \"+\" \"+\" \"+\"",
+          "preview_b": "```json http://localhost:8088/v1/health?timeoutMs=500&timeoutType=send ```"
+        },
+        {
+          "task_id": "test_json_05",
+          "category": "json",
+          "passed_a": false,
+          "passed_b": false,
+          "reason_a": "no_json_object",
+          "reason_b": "json_parse_error: Extra data: line 3 column 1 (char 67)",
+          "preview_a": "`auth` confirm prompt prompt prompt prompt prompt prompt prompt prompt prompt prompt prompt prompt prompt prompt prompt prompt prompt prompt",
+          "preview_b": "```json \"Python Strict Env with Numpy and Torch\": {\"language\": \"N\", \"strict\": true, \"packages\": [\"numpy\", \"torch\"]}  \"Strict Python Env\": {\""
+        },
+        {
+          "task_id": "test_json_06",
+          "category": "json",
+          "passed_a": false,
+          "passed_b": false,
+          "reason_a": "no_json_object",
+          "reason_b": "no_json_object",
+          "preview_a": "What are the recommended training methods of? What are they called for? What are the first asked for? How many were not required to be able ",
+          "preview_b": "```json \"status\": false, \"code\": true, \"retryable\": true ``` ```"
+        },
+        {
+          "task_id": "test_json_07",
+          "category": "json",
+          "passed_a": false,
+          "passed_b": false,
+          "reason_a": "no_json_object",
+          "reason_b": "missing_key:tool",
+          "preview_a": "+ + + + + + + + + + + + + + + + + + + + + + + + + + + + + + + + + + + + + + + + + + + + + + + + + + + + + + + + + + + + + + + + + + + + + + ",
+          "preview_b": "```python # Start from line 42  # Define your tool here: tool = \"Your tool\" # Define your args here: args = {\"path\": \"your path\", \"line\": 10"
+        },
+        {
+          "task_id": "test_json_08",
+          "category": "json",
+          "passed_a": false,
+          "passed_b": false,
+          "reason_a": "no_json_object",
+          "reason_b": "no_json_object",
+          "preview_a": "\"username\" \"password\" \" \"  \" \"  \" \"  \" \"  \" \"  \" \"  \" \"  \" \"  \" \"  \" \"  \" \"  \" \"  \" \"  \" \"  \" \"  \" \"  \" \"  \" \"  \" \"  \" \"  \" \"  \" \"  \" \"  \" \"",
+          "preview_b": "```json \"model\": false, \"bits\": 8, \"symmetric\": true ``` ```"
+        },
+        {
+          "task_id": "test_math_03",
+          "category": "arithmetic",
+          "passed_a": false,
+          "passed_b": false,
+          "reason_a": "wrong_int:got_100000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000_exp_500",
+          "reason_b": "wrong_int:got_3_exp_500",
+          "preview_a": "What is involved in asks 12 __)) \u554a\u4e4e\u591a\u5c11\u5e74\u662f... \u00bf 10000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+          "preview_b": "Let's break it down:  1. First, calculate \\( 65 \\times 4 \\) 2. Then, calculate \\( 4 \\times 3 \\)  Now, let's do the math:  \\( 65 \\times 4 = 2"
+        },
+        {
+          "task_id": "test_math_04",
+          "category": "arithmetic",
+          "passed_a": false,
+          "passed_b": false,
+          "reason_a": "wrong_int:got_1200121_exp_1845",
+          "reason_b": "wrong_int:got_18045_exp_1845",
+          "preview_a": "What are asked for is not really what we are asking how to make a1200121",
+          "preview_b": "To compute \\(120 \\times 15 + 45\\), we first calculate \\(120 \\times 15\\) and then add 45 to it.  \\[120 \\times 15 = 18000\\]  Now, we need to a"
+        },
+        {
+          "task_id": "test_math_05",
+          "category": "arithmetic",
+          "passed_a": false,
+          "passed_b": false,
+          "reason_a": "no_integer_found",
+          "reason_b": "wrong_int:got_91_exp_101",
+          "preview_a": "What is asked about \"What is asked to be 'How many questions are not allowed to be able to ask how\" What is asked to be \"What is asked to be",
+          "preview_b": "To compute \\( \\frac{144}{12} + 89 \\), we first calculate \\( \\frac{144}{12} \\) and then add 89 to it.  \\( \\frac{144}{12} = 12 \\)  Now, we nee"
+        },
+        {
+          "task_id": "test_py_01",
+          "category": "python",
+          "passed_a": false,
+          "passed_b": false,
+          "reason_a": "syntax_error:invalid decimal literal",
+          "reason_b": "missing_construct:def mean",
+          "preview_a": "What are the main points? What are the first-class qualifications? What are the second-levels? What is about what are the 10th level?  How m",
+          "preview_b": "```python return sum(xs) / len(xs) ```"
+        },
+        {
+          "task_id": "test_py_03",
+          "category": "python",
+          "passed_a": false,
+          "passed_b": false,
+          "reason_a": "syntax_error:invalid syntax",
+          "reason_b": "missing_construct:def dot",
+          "preview_a": "Are ` Are ` Are ` Are ` Are ` Are ` Are ` Are ` Are ` Are ` Are ` Are ` Are ` Are ` Are ` Are ` Are ` Are ` Are ` Are ` Are ` Are ` Are ` Ar",
+          "preview_b": "```python # Calculate the sum (dot) of elements in list_a and element_b: sum = lambda x, y: x + y ```  This solution is correct according to"
+        },
+        {
+          "task_id": "test_py_04",
+          "category": "python",
+          "passed_a": false,
+          "passed_b": false,
+          "reason_a": "missing_construct:def dedup",
+          "reason_b": "syntax_error:invalid syntax",
+          "preview_a": "+5000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+          "preview_b": "```python def deduplicate(items):     # Create an empty dictionary to store duplicates     duplicate_dict = {}          # Iterate through ea"
+        }
+      ]
+    },
+    "strategy_summaries": {
+      "quantprobe_multitier": {
+        "aurc_kl": 0.34399041978738054,
+        "aurc_top1_agreement": 0.8905138339920949,
+        "aurc_task_pass_rate": 0.5444444444444445,
+        "min_ref_fraction_for_95pct_top1": null,
+        "min_ref_fraction_for_90pct_task": null
+      },
+      "mse_multitier": {
+        "aurc_kl": 3.2731525158658954,
+        "aurc_top1_agreement": 0.45255257317346037,
+        "aurc_task_pass_rate": 0.16665063999829055,
+        "min_ref_fraction_for_95pct_top1": null,
+        "min_ref_fraction_for_90pct_task": null
+      },
+      "quantprobe_binary": {
+        "aurc_kl": 1.0952183275108944,
+        "aurc_top1_agreement": 0.7092694969338044,
+        "aurc_task_pass_rate": 0.011166482096714647,
+        "min_ref_fraction_for_95pct_top1": null,
+        "min_ref_fraction_for_90pct_task": null
+      }
+    }
+  },
+  "domain_awq": {
+    "runtime_seconds": 203.9,
+    "cal_summary": {
+      "num_modules_audited": 168.0,
+      "mean_calib_kurtosis": 3308.9943831818437,
+      "mean_target_kurtosis": 6002.366532601061,
+      "mean_peak_overflow_rate": 0.0,
+      "max_channel_amplification": 1.0,
+      "mean_salience_cosine_sim": 0.9804621000299475,
+      "mean_outlier_channel_overlap": 0.733860792038332,
+      "mean_awq_sqnr_gap_db": 0.06526797630544749
+    },
+    "points": [
+      {
+        "bpw": 3.260989010989011,
+        "kl": 1.2468963140555522,
+        "pass_rate": 0.05555555555555555,
+        "ppl": 942.0420216290395,
+        "tier_breakdown": {
+          "int3": {
+            "num_modules": 168.0,
+            "weight_fraction": 1.0
+          }
+        }
+      },
+      {
+        "bpw": 3.748809523809524,
+        "kl": 0.2409185854342615,
+        "pass_rate": 0.5555555555555556,
+        "ppl": 359.12479294521916,
+        "tier_breakdown": {
+          "int3": {
+            "num_modules": 53.0,
+            "weight_fraction": 0.5583333333333333
+          },
+          "int4": {
+            "num_modules": 79.0,
+            "weight_fraction": 0.43012820512820515
+          },
+          "int8": {
+            "num_modules": 36.0,
+            "weight_fraction": 0.011538461538461539
+          }
+        }
+      },
+      {
+        "bpw": 4.249851190476191,
+        "kl": 0.15448634709294135,
+        "pass_rate": 0.7777777777777778,
+        "ppl": 203.2858733933747,
+        "tier_breakdown": {
+          "int3": {
+            "num_modules": 19.0,
+            "weight_fraction": 0.14423076923076922
+          },
+          "int4": {
+            "num_modules": 97.0,
+            "weight_fraction": 0.8237179487179487
+          },
+          "int8": {
+            "num_modules": 50.0,
+            "weight_fraction": 0.03141025641025641
+          },
+          "ref": {
+            "num_modules": 2.0,
+            "weight_fraction": 0.000641025641025641
+          }
+        }
+      }
+    ]
+  },
+  "greedy_int4": {
+    "runtime_seconds": 1091.4,
+    "diff_15pct_summary": {
+      "kl_a": 0.05881109833717346,
+      "kl_b": 0.06461402028799057,
+      "kl_delta": 0.005802921950817108,
+      "task_pass_a": 0.6666666666666666,
+      "task_pass_b": 0.8888888888888888,
+      "task_pass_delta": 0.2222222222222222,
+      "ppl_a": 190.67142815730472,
+      "ppl_b": 192.99302197555377,
+      "bpw_a": 6.004967948717948,
+      "bpw_b": 4.724519230769231,
+      "bpw_delta": -1.2804487179487172
+    },
+    "points": [
+      {
+        "strategy": "quantprobe",
+        "keep": 0.0,
+        "bpw": 4.25,
+        "kl": 0.10593962009716411,
+        "pass_rate": 0.7777777777777778
+      },
+      {
+        "strategy": "quantprobe_greedy",
+        "keep": 0.0,
+        "bpw": 4.25,
+        "kl": 0.10593962009716411,
+        "pass_rate": 0.7777777777777778
+      },
+      {
+        "strategy": "quantprobe",
+        "keep": 0.05,
+        "bpw": 4.8375,
+        "kl": 0.06892072164965242,
+        "pass_rate": 0.8888888888888888
+      },
+      {
+        "strategy": "quantprobe_greedy",
+        "keep": 0.05,
+        "bpw": 4.75088141025641,
+        "kl": 0.06293258176961906,
+        "pass_rate": 0.8888888888888888
+      },
+      {
+        "strategy": "quantprobe",
+        "keep": 0.15,
+        "bpw": 6.004967948717948,
+        "kl": 0.05881075802527869,
+        "pass_rate": 0.6666666666666666
+      },
+      {
+        "strategy": "quantprobe_greedy",
+        "keep": 0.15,
+        "bpw": 4.724519230769231,
+        "kl": 0.06461407544584613,
+        "pass_rate": 0.8888888888888888
+      },
+      {
+        "strategy": "quantprobe",
+        "keep": 0.25,
+        "bpw": 7.164903846153846,
+        "kl": 0.045011675876119865,
+        "pass_rate": 0.9444444444444444
+      },
+      {
+        "strategy": "quantprobe_greedy",
+        "keep": 0.25,
+        "bpw": 4.724519230769231,
+        "kl": 0.06461407544584613,
+        "pass_rate": 0.8888888888888888
+      }
+    ]
+  }
+}

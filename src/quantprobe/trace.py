@@ -200,12 +200,22 @@ def trace_divergence(
     compute_logit_lens: bool = True,
     collect_module_errors: bool = True,
     ref_override_names: set[str] | None = None,
+    precision_map: dict[str, str] | None = None,
 ) -> DivergenceTrace:
     """Trace token, layer, logit-lens, and module divergence between ref and quantized passes."""
     model = mpm.model
     was_training = model.training
+    orig_tier_map = mpm.active_tier_map()
     model.eval()
     struct = inspect_model_structure(model)
+
+    def _apply_candidate_precision() -> None:
+        if precision_map is not None:
+            mpm.set_precision_map(precision_map)
+        elif ref_override_names is not None:
+            mpm.set_ref_modules(ref_override_names)
+        else:
+            mpm.set_all_mode("quant")
 
     # Accumulators across all batches
     all_kl: list[torch.Tensor] = []
@@ -324,10 +334,7 @@ def trace_divergence(
                         )
                     )
 
-            if ref_override_names is not None:
-                mpm.set_ref_modules(ref_override_names)
-            else:
-                mpm.set_all_mode("quant")
+            _apply_candidate_precision()
 
             try:
                 q_logits = forward_model(model, batch)
@@ -381,10 +388,7 @@ def trace_divergence(
                             ll_ref = _apply_logit_lens(
                                 hr_eval[s_i:e_i].to(device), struct.final_norm, struct.lm_head
                             )
-                            if ref_override_names is not None:
-                                mpm.set_ref_modules(ref_override_names)
-                            else:
-                                mpm.set_all_mode("quant")
+                            _apply_candidate_precision()
                             ll_q = _apply_logit_lens(
                                 hq_eval[s_i:e_i].to(device), struct.final_norm, struct.lm_head
                             )
@@ -440,6 +444,7 @@ def trace_divergence(
                 )
 
     finally:
+        mpm.set_precision_map(orig_tier_map)
         if was_training:
             model.train()
 
@@ -501,12 +506,17 @@ def trace_divergence(
         rel = math.sqrt(err_s / ref_s)
         sqnr = 10.0 * math.log10(ref_s / max(err_s, 1e-12))
         bc = max(1, mod_batch_count[name])
+        cand_sqnr = mod.quant_state.weight_sqnr_db
+        if precision_map and name in precision_map:
+            t_name = precision_map[name]
+            if t_name in mod.tier_states:
+                cand_sqnr = mod.tier_states[t_name].weight_sqnr_db
         module_profile.append(
             ModuleDivergence(
                 name=name,
                 output_rel_l2=rel,
                 output_sqnr_db=sqnr,
-                weight_sqnr_db=mod.quant_state.weight_sqnr_db,
+                weight_sqnr_db=cand_sqnr,
                 input_kurtosis=mod_kurt_sum[name] / bc,
                 input_outlier_ratio=mod_out_ratio_sum[name] / bc,
             )

@@ -156,3 +156,33 @@ def test_cached_eval_matches_uncached_exactly() -> None:
     assert torch.equal(y_uncached, y_cached_1)
     assert torch.equal(y_uncached, y_cached_2)
     assert not torch.equal(y_uncached, y_mixed)
+
+
+def test_multitier_switchable_and_cached_eval() -> None:
+    torch.manual_seed(17)
+    net = nn.Sequential(nn.Linear(32, 32), nn.ReLU(), nn.Linear(32, 16))
+    x = torch.randn(3, 32)
+    mpm = quantize_model(net, QuantConfig(bits=3, group_size=16))
+    mpm.prepare_tiers(("int3", "int4", "int8", "ref"))
+
+    t_map = {"0": "int8", "2": "int4"}
+    mpm.set_precision_map(t_map)
+    assert mpm.active_tier_map() == {"0": "int8", "2": "int4"}
+
+    tb = mpm.tier_breakdown()
+    total_frac = sum(v["weight_fraction"] for v in tb.values())
+    assert abs(total_frac - 1.0) < 1e-6
+    assert tb["int8"]["weight_fraction"] > 0.5 and tb["int4"]["weight_fraction"] > 0.2
+
+    y_uncached = mpm.model(x)
+    with mpm.cached_eval():
+        y_cached = mpm.model(x)
+        assert torch.equal(y_uncached, y_cached)
+
+        mpm.set_precision_map({"0": "int3", "2": "ref"})
+        y_sw = mpm.model(x)
+        assert not torch.equal(y_cached, y_sw)
+
+        mpm.set_precision_map(t_map)
+        y_restored = mpm.model(x)
+        assert torch.equal(y_cached, y_restored)

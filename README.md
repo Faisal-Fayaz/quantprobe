@@ -4,49 +4,68 @@
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
 > **Aggregate perplexity hides capability collapse.**
-> `quantprobe` finds which quantized weights broke your task—and the minimal FP16 keep-mask that restores it.
+> `quantprobe` finds which quantized weights broke your task—solves the minimal multi-tier precision plan (`INT3 / INT4 / INT8 / FP16`) that restores it—and exports ready-to-run `llama.cpp`, `torchao`, and `llm-compressor` recipes.
 
-![Qwen2.5-0.5B INT4 RTN Task Recovery Pareto Curve](docs/figures/pareto_task_qwen25_05b_int4_rtn.svg)
-
----
-
-## Why `quantprobe`
-
-When neural networks are quantized to 4-bit or 3-bit precision, aggregate prose perplexity and weight-reconstruction MSE frequently miss sharp regressions on structured tasks (JSON schemas, tool calling, multi-step arithmetic, code syntax). Worse, standard rule-of-thumb mixed-precision heuristics—keeping first/last layers or largest weight-MSE tensors in FP16—can spend memory on large MLP matrices while leaving tiny, high-leverage GQA attention projections (`v_proj`, `o_proj`) or mid-network bottlenecks broken.
-
-`quantprobe` runs entirely locally (CPU or consumer GPU; verified under 3 GB VRAM on a 4 GB GTX 1650) and provides four diagnostic engines on top of a bit-packed `SwitchableQuantLinear` wrapper:
-
-1. **Paired Divergence & Logit-Lens Tracer (`trace_divergence`)** — measures token-level KL/JS divergence, Top-1 flip rate, logit-margin collapse, residual-stream $L_2$/cosine drift, and streaming per-layer logit-lens divergence.
-2. **Fault Localizer (`localize_faults`)** — ranks every quantizable linear module via counterfactual ablation (`causal_rescue`, `causal_fault`, `layer_rescue`) or 1-pass first-order `taylor` attribution without parameter gradient storage.
-3. **Calibration Distribution-Shift Auditor (`audit_calibration_shift`)** — measures activation kurtosis, $>6\sigma$ outlier spikes, channel peak overflow, and AWQ-scale SQNR gap between prose calibration text and structured target domains.
-4. **Surgical Mixed-Precision Optimizer (`optimize_mixed_precision`)** — solves a byte-budgeted 0–1 knapsack (`kl_sensitivity / extra_fp16_bytes`) and verifies held-out Pareto curves against `first_last`, `weight_mse`, and `random` baselines.
+![Qwen2.5-0.5B Multi-Tier ISO-BPW Pareto Curve](docs/figures/pareto_task_qwen25_05b_multitier_ablation.svg)
 
 ---
 
-## Verified Empirical Highlights
+## Why `quantprobe` Stands Apart
 
-### 1. Open-Weights Instruct Models (NVIDIA GTX 1650, 4 GB VRAM)
+Most quantization toolkits either allocate bitwidths using **local layer reconstruction MSE** (`ExLlamaV2`, `llm-compressor` HIGGS), ship static curated profiles (`Unsloth Dynamic GGUF`), or optimize blind prose perplexity (`AWQ` without domain checks). Across open-weights instruct models (`Qwen2.5-0.5B-Instruct`, `SmolLM2-135M-Instruct`), we show that **local weight MSE correlates negatively (`ρ ∈ [-0.133, -0.009]`) with downstream task sensitivity**: large MLP layers dominate weight-MSE budgets while tiny GQA attention projections (`v_proj`, `o_proj`) silently break structured JSON, math, and code synthesis.
 
-Using strict disjoint splits (`calibration_prose`, `localization_dev`, and 18 held-out JSON/arithmetic/Python tasks + `heldout_prose` perplexity in `src/quantprobe/evals.py`):
+| Capability | Local-MSE Allocators (`EXL2` / `HIGGS`) | Static Mixed GGUF (`Unsloth`) | Calibration Scalers (`AWQ` / `GPTQ`) | **`quantprobe` v0.2** |
+| --- | --- | --- | --- | --- |
+| Causal output KL localization & 1-pass Taylor | ✗ (layer MSE only) | Offline only | ✗ | ✓ (`causal_rescue`, `layer_rescue`, `taylor`) |
+| Streaming logit-lens & margin-collapse tracer | ✗ | ✗ | ✗ | ✓ (`trace_divergence`) |
+| Prose → structured domain shift audit | ✗ | ✗ | ✗ | ✓ (`audit_calibration_shift`) |
+| Floor-aware Multi-Tier MCKP (`INT2..INT8 + FP16`) | Layer-MSE objective | Fixed per-repo | Uniform precision | ✓ (`optimize_multi_tier_precision`) |
+| Coupled greedy dev refinement (anti-dip) | ✗ | Manual | ✗ | ✓ (`select_greedy_dev_refined`) |
+| Local runnable exporters (`llama.cpp`, `torchao`, `vLLM`) | Internal / single | Pre-built binary only | Config only | ✓ (`quantprobe export`) |
+| Task-transition checkpoint diffing | ✗ | ✗ | ✗ | ✓ (`quantprobe diff`) |
 
-| Experiment | FP16 Ref Pass | Uniform Quant Pass | `quantprobe` AURC-KL ↓ | `first_last` AURC-KL ↓ | `weight_mse` AURC-KL ↓ | `random` AURC-KL ↓ | Key Surgical Outcome |
+---
+
+## Verified Empirical Highlights (NVIDIA GTX 1650, 4 GB VRAM)
+
+All open-weights runs use strictly disjoint splits (`calibration_prose`, `localization_dev`, and 18 held-out generative tasks across JSON schemas, multi-step arithmetic, and Python synthesis + `heldout_prose` perplexity in [`src/quantprobe/evals.py`](src/quantprobe/evals.py)). Reference FP16 `Qwen2.5-0.5B-Instruct` passes **100.0% (18/18)** at `123.8` PPL; peak VRAM stayed **2,340–2,986 MiB** on 0.5B and **1,052 MiB** on 135M.
+
+### 1. Multi-Tier ISO-BPW Study (`Qwen2.5-0.5B-Instruct`, `{INT3, INT4, INT8, FP16}`)
+
+Floor-aware Multi-Tier MCKP with empirical dev-KL tier recovery (`quantprobe_multitier`) beats both **local-MSE multi-tier** (`EXL2`/`HIGGS`-style objective) and **binary `{INT3, FP16}`** at **every bit budget (`3.50`–`4.75 bpw`)**:
+
+| Strategy | 3.50 bpw Pass / KL | 4.00 bpw Pass / KL | 4.25 bpw Pass / KL | 4.75 bpw Pass / KL | AURC-KL ↓ | AURC-Task ↑ |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| **`quantprobe_multitier`** | **16.7%** / **0.9178** | **33.3%** / **0.3741** | **77.8%** / **0.1059** | **88.9%** / 0.0821 | **0.3440** | **54.4%** |
+| `mse_multitier` (local MSE) | 0.0% / 6.2723 | 0.0% / 3.8689 | 0.0% / 2.8128 | 83.3% / **0.0703** | 3.2732 | 16.7% |
+| `quantprobe_binary` (`INT3+FP16`) | 0.0% / 1.5375 | 0.0% / 1.2210 | 0.0% / 0.8705 | 5.6% / 0.7945 | 1.0952 | 1.1% |
+
+* **Iso-BPW live task diff (`4.00 bpw`, smaller than uniform INT4):** `quantprobe_multitier` cuts KL by **10.3×** (`3.8689 → 0.3741`) and recovers **6/18 (33.3%)** held-out JSON/arithmetic tasks (`test_json_03`, `test_json_04`, `test_math_01`, `test_math_02`, `test_math_06`, `test_py_02`, 0 regressions) while local-MSE loops coherency garbage at `0.0%`.
+* **Lower prose PPL does not mean working tasks:** At `4.25 bpw`, `mse_multitier` reaches `210.7` prose PPL (`1.5%` INT3 / `98.1%` INT4 / `0.4%` INT8) yet fails **18/18 (0.0%)** structured tasks by leaving critical small attention layers at INT3. At `4.75 bpw`, floor-aware `quantprobe_multitier` outperforms Uniform INT4 (`77.8%`) and `mse_multitier` (`83.3%`) cleanly (**88.9%**, 16/18).
+
+![Multi-Tier Bitwidth Allocation](docs/figures/tiers_qwen25_05b_multitier_ablation.svg)
+
+### 2. Domain-Matched AWQ + Multi-Tier Repair (`Qwen2.5-0.5B-Instruct`, INT3 AWQ)
+
+| Condition | Target BPW | Max Channel Amp | AWQ SQNR Gap | Held-Out KL ↓ | Prose PPL ↓ | Task Pass ↑ | Tier Mix |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | --- |
-| **Qwen2.5-0.5B INT4 RTN** (4.25 bpw) | 100.0% | 77.8% | **0.0323** | 0.0550 | 0.0498 | 0.0500 | **88.9%** at 5% FP16; **94.4%** at 24.8% (`first_last` drops to 55.6% at 25%) |
-| **Qwen2.5-0.5B INT3 RTN** (3.25 bpw) | 100.0% | 0.0% | **0.5629** | 0.9801 | 3.9589 | 1.2533 | **27.8%** (5/18) at 15% FP16 while all 3 baselines stay at **0.0%** |
-| **Qwen2.5-0.5B INT3 AWQ** (3.25 bpw) | 100.0% | 0.0% | **0.3155** | 0.6054 | 0.4659 | 0.5553 | Prose AWQ cuts PPL 4.3x yet passes 0%; `quantprobe` recovers **22.2%** at 25% |
-| **SmolLM2-135M INT3 RTN** (3.25 bpw) | 22.2% | 0.0% | **0.5861** | 1.1341 | 1.0198 | 1.1919 | ~2x lower KL divergence across budgets (`Top-1` AURC 79.0% vs 68.8% `first_last`) |
+| Prose-only AWQ (uniform INT3) | 3.25 | 140.26× | — | 1.4972 | 674.6 | 0.0% | `100% int3` |
+| **Mixed-domain AWQ (uniform INT3)** | 3.26 | **1.00×** | **0.065 dB** | 1.2469 | 942.0 | **5.6%** | `100% int3` |
+| **+ `quantprobe_multitier`** | **3.75** | 1.00× | 0.065 dB | **0.2409** | **359.1** | **55.6%** | `55.8% int3 / 43.0% int4 / 1.2% int8` |
+| **+ `quantprobe_multitier`** | **4.25** | 1.00× | 0.065 dB | **0.1545** | **203.3** | **77.8%** | `14.4% int3 / 82.4% int4 / 3.1% int8 / 0.1% ref` |
 
-![Qwen2.5-0.5B INT3 RTN KL Pareto Curve](docs/figures/pareto_kl_qwen25_05b_int3_rtn.svg)
+Mixing just 2 structured dev batches into AWQ calibration eliminates outlier peak overflow (`140.26× → 1.00×`), and protecting only **1.2%** of parameters at INT8 alongside 43.0% at INT4 achieves **55.6% (10/18)** accuracy at **3.75 bpw**—0.5 bpw smaller than Uniform INT4!
 
-* **Weight MSE does not predict behavioral fault sensitivity:** Across all four real-model runs, Spearman rank correlation between `causal_rescue` KL sensitivity and `weight_mse` was near zero or negative (`-0.009` to `-0.133`).
-* **GQA attention bottlenecks dominate extreme quantization:** On Qwen2.5-0.5B INT3 RTN, `model.layers.0.self_attn.v_proj` alone accounts for `5.8738` out of `8.2366` baseline KL—yet `weight_mse` ignores it because MLP matrices have 28x more parameters.
+### 3. Coupled Greedy Dev Refinement Solves Additive Over-Keeping (`Qwen2.5-0.5B` INT4)
 
-### 2. Controlled Synthetic Validation Scorecard (Offline, 12 Runs)
+On `Qwen2.5-0.5B INT4 RTN`, additive knapsack (`quantprobe`) dips from **88.9%** (at 5% FP16, `4.84 bpw`) down to **66.7%** (at 15% FP16, `6.00 bpw`). `quantprobe_greedy` (`select_greedy_dev_refined`) refuses harmful coupled promotions and **self-terminates at 4.72 bpw (4.0% FP16)**, preserving **88.9% (+22.2 percentage points)** while saving **-1.28 bpw**:
 
-Across 4 regimes × 3 random seeds (`benchmarks/synthetic_scorecard.py`):
-* **100% (9/9) Top-1 & Top-3 fault localization recall** across planted outlier MLP (`blocks.3.mlp.down_proj`), cascading early attention (`blocks.1.attn.o_proj`), and calibration-shift (`blocks.2.mlp.down_proj`) bottlenecks.
-* **100% (9/9) win rate vs. `first_last`** on AURC-KL (up to **30x lower KL** on `cascade_attention_fragility` seed 7, restoring accuracy from `80.2%` to `92.4%` with `3.3%` FP16 while `first_last` remains at `80.9%`).
-* **Clean negative control (`clean_control`, INT8):** `0%` false-alarm degradation (`AURC-KL <= 7.2e-6`).
+![Qwen2.5-0.5B INT4 Greedy Dev Refinement](docs/figures/pareto_task_qwen25_05b_int4_greedy_refinement.svg)
+
+### 4. Baseline Open-Weights & 12-Run Synthetic Validation Scorecard
+
+* **Open-weights binary sweeps (`published_real_summary.json`):** `quantprobe` leads `AURC-KL` in **4/4** runs (`0.0323` vs `0.0550` first/last at Qwen INT4; `0.5629` vs `3.9589` weight-MSE at Qwen INT3 RTN; `0.3155` vs `0.6054` first/last at Qwen INT3 AWQ; `0.5861` vs `1.1341` first/last at SmolLM2-135M INT3 RTN).
+* **Controlled 12-run synthetic scorecard (`benchmarks/synthetic_scorecard.py`):** **100% (9/9)** planted-fault Top-1 & Top-3 recall across outlier MLP, cascading attention, and calibration-shift regimes; **100% (9/9)** AURC-KL win rate over `first_last` (up to **30.9× lower KL**); **0%** false alarms on clean INT8 control (`AURC-KL <= 7.2e-6`).
 
 ---
 
@@ -64,52 +83,84 @@ pip install -e ".[all]"
 
 *(Pure PyTorch workflows only require `pip install -e .`; HuggingFace model auditing uses `[hf]`.)*
 
-### 1. Zero-Download Offline Demo
+### 1. Zero-Download Offline Demo & Interactive Dashboard
 
 ```bash
 quantprobe demo --scenario outlier_mlp_bottleneck --out runs/demo
 ```
 
-This trains a tiny 6-layer Transformer on synthetic structured + prose tokens, plants a function-preserving outlier fault, runs full divergence tracing, localization, calibration shift audit, and Pareto optimization, and writes `runs/demo/results.json` plus a standalone interactive **`runs/demo/report.html`**.
+Writes `runs/demo/results.json` and a self-contained dark-mode **`runs/demo/report.html`** featuring Pareto curves, layer depth residual/logit-lens drift, a Layer × Projection heatmap, diverging token inspection, calibration shift tables, multi-tier bars, and copy-ready deployment export recipes.
 
-### 2. Audit Any HuggingFace Causal LM
+### 2. Audit, Repair & Export Recipes for Any HuggingFace Causal LM
 
 ```bash
 quantprobe audit \
   --model Qwen/Qwen2.5-0.5B-Instruct \
-  --bits 4 \
-  --group-size 64 \
-  --method rtn \
-  --loc-method causal_rescue \
-  --out runs/qwen_int4
+  --bits 3 --method awq --calibration-domain mixed \
+  --loc-method layer_rescue --multi-tier \
+  --target-bpws 3.5,3.75,4.0,4.25 \
+  --out runs/qwen_mt \
+  --export-dir runs/qwen_mt/recipes
 ```
 
-### 3. Python API
+You can also export directly from any saved report or diff two saved runs:
 
-See [`examples/quickstart.py`](examples/quickstart.py) for end-to-end programmatic usage (`quantize_model`, `trace_divergence`, `localize_faults`, `audit_calibration_shift`, `optimize_mixed_precision`, and `generate_report`).
+```bash
+quantprobe export runs/qwen_mt/results.json --target-bpw 4.0 --out runs/export
+quantprobe diff benchmarks/results/published_qwen25_05b_int3_awq.json runs/qwen_mt/results.json
+```
+
+Sample auto-generated output in [`benchmarks/results/recipes/qwen25_05b_multitier_400bpw/llama_quantize.sh`](benchmarks/results/recipes/qwen25_05b_multitier_400bpw/llama_quantize.sh):
+
+```bash
+llama-quantize \
+  --tensor-type blk.0.attn_q.weight=q8_0 \
+  --tensor-type blk.0.attn_k.weight=q8_0 \
+  --tensor-type blk.0.attn_v.weight=q8_0 \
+  --tensor-type blk.0.ffn_gate.weight=q4_k \
+  ...
+  Qwen2.5-0.5B-Instruct-f16.gguf \
+  Qwen2.5-0.5B-Instruct-quantprobe-q3_k_m.gguf \
+  Q3_K_M
+```
+
+### 3. One-Liner Python API
+
+```python
+import quantprobe
+
+report = quantprobe.probe_model(
+    model,
+    tokenizer,
+    quantprobe.QuantConfig(bits=3, group_size=64, method="awq"),
+    calibration_domain="mixed",
+    multi_tier=True,
+    target_bpws=(3.5, 4.0, 4.25, 4.75),
+    out_dir="runs/qwen_api",
+)
+```
+
+See [`examples/quickstart.py`](examples/quickstart.py) for an offline PyTorch walkthrough.
 
 ---
 
-## Reproducing Benchmarks
+## Reproducing Everything & Documentation
 
 ```bash
-# 1. Offline unit & integration tests (78 tests)
+# 1. Offline unit & integration tests (84 tests)
 pytest -v
 
 # 2. Controlled 12-run synthetic validation scorecard (~1 min)
 python benchmarks/synthetic_scorecard.py
 
-# 3. Local GPU open-weights study (requires HuggingFace model paths)
+# 3. Real-model v0.1 + flagship v0.2 GPU ablations (requires local/HF weights)
 python benchmarks/real_model_study.py --models-root /path/to/models
+python benchmarks/flagship_ablation_study.py --model /path/to/Qwen2.5-0.5B-Instruct
 
 # 4. Regenerate SVG plots from published JSON outputs
 python benchmarks/render_figures.py
 ```
 
----
-
-## Documentation
-
-* [**Technical Report & Empirical Study (`docs/TECHNICAL_REPORT.md`)**](docs/TECHNICAL_REPORT.md) — problem formulation, mathematical details, full tables, ablations, and limitations.
-* [**System Architecture (`docs/ARCHITECTURE.md`)**](docs/ARCHITECTURE.md) — module breakdown, bit-packing layout, memory-safe logit-lens design, and tied-weight accounting.
-* [**Published Artifacts (`benchmarks/results/`)**](benchmarks/results/published_real_summary.json) — exact JSON scorecards and summary metrics backing every figure.
+* [**Technical Report (`docs/TECHNICAL_REPORT.md`)**](docs/TECHNICAL_REPORT.md) — mathematical formulations, full multi-tier / domain-AWQ / greedy-refinement tables, and limitations.
+* [**System Architecture (`docs/ARCHITECTURE.md`)**](docs/ARCHITECTURE.md) — module breakdown, multi-tier bit-packing, streaming logit-lens, exporters, and diffing.
+* [**Published Artifacts (`benchmarks/results/`)**](benchmarks/results/published_flagship_ablation_summary.json) — exact JSON scorecards, summary metrics, and exported recipes backing every table and SVG.

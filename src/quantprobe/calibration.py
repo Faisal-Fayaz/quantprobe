@@ -159,11 +159,12 @@ def audit_calibration_shift(
     target_names = set(mpm.modules.keys())
 
     mpm.set_all_mode("ref")
-    cal_stats = _collect_domain_stats(mpm.model, calib_batches, target_names)
-    overflow_caps = {name: st["max_abs"] for name, st in cal_stats.items()}
-    tgt_stats = _collect_domain_stats(
-        mpm.model, target_batches, target_names, overflow_caps=overflow_caps
-    )
+    with mpm.cached_eval():
+        cal_stats = _collect_domain_stats(mpm.model, calib_batches, target_names)
+        overflow_caps = {name: st["max_abs"] for name, st in cal_stats.items()}
+        tgt_stats = _collect_domain_stats(
+            mpm.model, target_batches, target_names, overflow_caps=overflow_caps
+        )
 
     rows: list[ModuleCalibrationShift] = []
     for name, mod in mpm.modules.items():
@@ -194,7 +195,7 @@ def audit_calibration_shift(
         overlap = len(top_cal & top_tgt) / max(1, union)
 
         # Compare target-domain linear projection SQNR using calib-tuned AWQ vs target-tuned AWQ
-        comp_dev = mod.ref_weight.device
+        comp_dev = mod._packed_codes.device
         w_ref = mod.ref_weight.detach().to(device=comp_dev, dtype=torch.float32)
         x_tgt = ts["samples_tensor"].to(device=comp_dev, dtype=torch.float32)
         x_cal = cs["samples_tensor"].to(device=comp_dev, dtype=torch.float32)

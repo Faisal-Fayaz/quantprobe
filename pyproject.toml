@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "quantprobe"
-version = "0.1.0"
+version = "0.2.0"
 description = "Mechanistic fault localization, calibration-shift auditing, and surgical mixed-precision repair for quantized neural networks."
 readme = "README.md"
 requires-python = ">=3.10"

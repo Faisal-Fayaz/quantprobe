@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 400" width="760" height="400">
 <rect width="100%" height="100%" fill="#0d1117" rx="10"/>
-<text x="76" y="28" fill="#e6edf3" font-family="ui-sans-serif, system-ui, sans-serif" font-size="16" font-weight="600">qwen25_05b_int3_rtn: Surgical Mixed-Precision vs Baselines (Task Pass Rate)</text>
+<text x="76" y="28" fill="#e6edf3" font-family="ui-sans-serif, system-ui, sans-serif" font-size="14" font-weight="600">qwen25_05b_int3_rtn: Surgical Mixed-Precision vs Baselines (Task Pass Rate)</text>
 <line x1="76" y1="48.0" x2="730" y2="48.0" stroke="#21262d" stroke-dasharray="4,4"/>
 <text x="66" y="52.0" text-anchor="end" fill="#8b949e" font-family="ui-monospace, monospace" font-size="11">100%</text>
 <line x1="76" y1="120.5" x2="730" y2="120.5" stroke="#21262d" stroke-dasharray="4,4"/>
@@ -46,13 +46,13 @@
 <circle cx="174.1" cy="338.0" r="4.5" fill="#ef4444"/>
 <circle cx="239.5" cy="338.0" r="4.5" fill="#ef4444"/>
 <circle cx="730.0" cy="48.0" r="4.5" fill="#ef4444"/>
-<rect x="525" y="44" width="198" height="94" rx="6" fill="#161b22" stroke="#30363d"/>
-<circle cx="535" cy="56" r="4.5" fill="#10b981"/>
-<text x="547" y="60" fill="#e6edf3" font-family="ui-sans-serif, sans-serif" font-size="11.5">quantprobe (sensitivity)</text>
-<circle cx="535" cy="76" r="4.5" fill="#3b82f6"/>
-<text x="547" y="80" fill="#e6edf3" font-family="ui-sans-serif, sans-serif" font-size="11.5">first/last heuristic</text>
-<circle cx="535" cy="96" r="4.5" fill="#f59e0b"/>
-<text x="547" y="100" fill="#e6edf3" font-family="ui-sans-serif, sans-serif" font-size="11.5">weight-MSE</text>
-<circle cx="535" cy="116" r="4.5" fill="#ef4444"/>
-<text x="547" y="120" fill="#e6edf3" font-family="ui-sans-serif, sans-serif" font-size="11.5">random</text>
+<rect x="86" y="44" width="246" height="94" rx="6" fill="#161b22" stroke="#30363d"/>
+<circle cx="96" cy="56" r="4.5" fill="#10b981"/>
+<text x="108" y="60" fill="#e6edf3" font-family="ui-sans-serif, sans-serif" font-size="11.5">quantprobe (KL knapsack)</text>
+<circle cx="96" cy="76" r="4.5" fill="#3b82f6"/>
+<text x="108" y="80" fill="#e6edf3" font-family="ui-sans-serif, sans-serif" font-size="11.5">first/last heuristic</text>
+<circle cx="96" cy="96" r="4.5" fill="#f59e0b"/>
+<text x="108" y="100" fill="#e6edf3" font-family="ui-sans-serif, sans-serif" font-size="11.5">weight-MSE</text>
+<circle cx="96" cy="116" r="4.5" fill="#ef4444"/>
+<text x="108" y="120" fill="#e6edf3" font-family="ui-sans-serif, sans-serif" font-size="11.5">random</text>
 </svg>
