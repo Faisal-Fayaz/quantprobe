@@ -1,6 +1,8 @@
 # quantprobe
 
 [![CI](https://github.com/Faisal-Fayaz/quantprobe/actions/workflows/ci.yml/badge.svg)](https://github.com/Faisal-Fayaz/quantprobe/actions/workflows/ci.yml)
+[![Live Demo](https://img.shields.io/badge/Docs-Interactive_Reports-34d399)](https://Faisal-Fayaz.github.io/quantprobe/)
+[![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/Faisal-Fayaz/quantprobe/blob/main/examples/quantprobe_colab_scale_study.ipynb)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
 > **Aggregate perplexity hides capability collapse.**
@@ -161,6 +163,9 @@ python benchmarks/flagship_ablation_study.py --model /path/to/Qwen2.5-0.5B-Instr
 python benchmarks/render_figures.py
 ```
 
+* [**Interactive Showcase (`docs/index.html`)**](docs/index.html) — GitHub Pages landing portal with embedded interactive HTML diagnostic reports (`report_multitier.html`, `report_domain_awq.html`, `report_int4_greedy.html`, `report_int3_rtn.html`).
+* [**LaTeX Preprint (`docs/paper/main.tex`)**](docs/paper/main.tex) — arXiv-ready paper + BibTeX (`docs/paper/references.bib`) and citation metadata ([`CITATION.cff`](CITATION.cff)).
+* [**Cloud Scale Study (`benchmarks/scale_benchmark.py`)**](benchmarks/scale_benchmark.py) — 1.5B–7B T4/L4 scale runner (optional GSM8K subset) and [`examples/quantprobe_colab_scale_study.ipynb`](examples/quantprobe_colab_scale_study.ipynb).
 * [**Technical Report (`docs/TECHNICAL_REPORT.md`)**](docs/TECHNICAL_REPORT.md) — mathematical formulations, full multi-tier / domain-AWQ / greedy-refinement tables, and limitations.
 * [**System Architecture (`docs/ARCHITECTURE.md`)**](docs/ARCHITECTURE.md) — module breakdown, multi-tier bit-packing, streaming logit-lens, exporters, and diffing.
 * [**Published Artifacts (`benchmarks/results/`)**](benchmarks/results/published_flagship_ablation_summary.json) — exact JSON scorecards, summary metrics, and exported recipes backing every table and SVG.

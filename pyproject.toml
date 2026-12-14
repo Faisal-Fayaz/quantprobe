@@ -51,6 +51,12 @@ all = [
 [project.scripts]
 quantprobe = "quantprobe.cli:main"
 
+[project.urls]
+Homepage = "https://github.com/Faisal-Fayaz/quantprobe"
+Repository = "https://github.com/Faisal-Fayaz/quantprobe"
+Documentation = "https://Faisal-Fayaz.github.io/quantprobe/"
+Issues = "https://github.com/Faisal-Fayaz/quantprobe/issues"
+
 [tool.setuptools.packages.find]
 where = ["src"]
 

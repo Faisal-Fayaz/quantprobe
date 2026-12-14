@@ -1,0 +1,125 @@
+\documentclass[11pt]{article}
+\usepackage[margin=0.92in]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{amsmath,amssymb}
+\usepackage{booktabs}
+\usepackage{microtype}
+\usepackage{natbib}
+\usepackage[colorlinks=true,linkcolor=blue,citecolor=blue,urlcolor=blue]{hyperref}
+
+\title{\textbf{quantprobe}: Mechanistic Quantization Fault Localization and Multi-Tier Mixed-Precision Repair for Compact Language Models}
+\author{Faisal Fayaz \\ \texttt{https://github.com/Faisal-Fayaz/quantprobe}}
+\date{December 2026}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+Post-training quantization (PTQ) routinely degrades structured capabilities---JSON schema compliance, multi-step arithmetic, and code synthesis---while leaving prose perplexity and weight reconstruction Mean Squared Error (MSE) misleadingly benign. Existing mixed-precision allocators rely primarily on local layer reconstruction error (\texttt{ExLlamaV2}, \texttt{HIGGS}), apply static hand-tuned heuristics (\texttt{first/last}), or calibrate activation-aware scaling (\texttt{AWQ}) on generic prose blind to target-domain outlier spikes. Across controlled synthetic benchmarks and open-weights instruct models (\texttt{Qwen2.5-0.5B-Instruct} and \texttt{SmolLM2-135M-Instruct}) evaluated on a 4\,GB NVIDIA GTX~1650 GPU, we confirm that layer-wise weight MSE exhibits near-zero or negative Spearman rank correlation ($\rho \in [-0.133, -0.009]$) with causal output KL sensitivity. We introduce \texttt{quantprobe}, an open-source local diagnostic and surgical repair toolkit integrating: (1) bit-packed switchable multi-tier wrappers (\texttt{INT2/INT3/INT4/INT8/FP16}) with exact metadata-inclusive memory accounting; (2) counterfactual and single-pass parameter-gradient-free Taylor KL localization alongside streaming logit-lens tracing; (3) floor-aware Multi-Tier Multiple-Choice Knapsack optimization calibrated via dev-set KL attenuation; (4) coupled greedy dev refinement that halts before destructive over-allocation; and (5) cross-runtime exporters for \texttt{llama.cpp --tensor-type}, \texttt{torchao}, and \texttt{llm-compressor}. At 4.00~bits-per-weight (bpw) on \texttt{Qwen2.5-0.5B-Instruct}, \texttt{quantprobe\_multitier} reduces KL by $10.3\times$ ($3.8689 \rightarrow 0.3741$) and recovers $6/18$ ($33.3\%$) held-out tasks while local-MSE allocation stays at $0.0\%$, reaching $88.9\%$ at $4.75$~bpw and $55.6\%$ at just $3.75$~bpw when paired with mixed-domain AWQ calibration.
+\end{abstract}
+
+\section{Introduction}
+Deploying instruction-tuned language models under strict consumer memory budgets requires compressing weights to 3-bit and 4-bit representations \citep{frantar2023gptq,lin2024awq}. Yet standard compression diagnostics obscure failure modes that govern real downstream usability:
+
+\begin{enumerate}
+  \item \textbf{Perplexity--Capability Decoupling.} Aggregate next-token perplexity across natural prose reacts weakly to syntax breaks in brittle structured formatting or multi-step integer arithmetic. On \texttt{Qwen2.5-0.5B-Instruct} \citep{qwen2024qwen25} compressed to $4.25$~bpw via local-MSE multi-tier quantization, held-out prose perplexity settles at $210.7$ while held-out structured task accuracy collapses to $0.0\%$ ($0/18$).
+  \item \textbf{Grouped-Query Attention (GQA) Size Asymmetry.} In Qwen2.5-0.5B (14 query heads vs.\ 2 KV heads), \texttt{k\_proj} and \texttt{v\_proj} contain $1/28\text{th}$ the parameters of an MLP matrix ($896 \times 128$ vs.\ $896 \times 4864$). Objective functions weighted by Frobenius weight error $\|W - Q(W)\|_F^2$ \citep{malinovskii2024higgs,turboderp2023exllamav2} prioritize large MLP blocks while leaving tiny, causally decisive attention projections distorted.
+  \item \textbf{Domain-Shift Calibration Amplification.} Prose-calibrated AWQ scales underestimate outlier channel peaks elicited by JSON syntax, brackets, and numeric tokens, resulting in $140.26\times$ channel amplification and complete task failure at 3~bits despite strong prose perplexity improvements.
+\end{enumerate}
+
+\section{System Architecture and Algorithms}
+
+\subsection{Exact Bit-Packed Multi-Tier Representation}
+Every targeted \texttt{nn.Linear} layer is wrapped in \texttt{SwitchableQuantLinear}, which lazily packs integer codes into \texttt{uint8} buffers alongside \texttt{fp16} group scales and optional zero-points (\texttt{group\_size=64}) across tiers \texttt{\{int2, int3, int4, int8, ref\}}. Active storage is computed strictly from physical packed tensors:
+\begin{equation}
+\text{BPW}_{\text{eff}} = \frac{8 \sum_{m} \text{active\_bytes}(m)}{\sum_{m} \text{num\_weights}(m)}.
+\end{equation}
+For symmetric \texttt{group\_size=64} packing, uniform \texttt{INT3} requires $3.25$~bpw, \texttt{INT4} requires $4.25$~bpw, and \texttt{INT8} requires $8.25$~bpw. Tied output projections (\texttt{lm\_head.weight is embed\_tokens.weight}) are detected via tensor \texttt{data\_ptr()} so embeddings are preserved unmodified.
+
+\subsection{Paired Divergence Tracing and Fault Localization}
+\texttt{trace\_divergence} aligns clean reference and candidate passes to measure token-level $D_{\text{KL}}(P_{\text{ref}} \| P_q)$, Top-1 agreement, confident margin collapse rate ($m_{\text{ref}} > 0.5$ falling below $0.25\,m_{\text{ref}}$), per-block residual drift, and chunked (32-token) streaming logit-lens KL trajectories \citep{nostalgebraist2020logitlens}.
+
+\texttt{localize\_faults} scores each module $m$ using one of four signals: counterfactual \texttt{causal\_rescue} ($\max(0, \text{KL}_{\text{all-quant}} - \text{KL}_{\text{rescue}(m)})$), counterfactual \texttt{causal\_fault}, $O(L)$ block-level \texttt{layer\_rescue}, and single-pass \texttt{taylor} attribution:
+\begin{equation}
+s_m = \left\langle -\nabla_{y_m} D_{\text{KL}},\, x_q (W_{\text{ref},m} - W_{q,m})^\top \right\rangle,
+\end{equation}
+computed via forward/backward activation hooks with all parameter gradients disabled.
+
+\subsection{Floor-Aware Multi-Tier MCKP Optimization}
+Given candidate ordered tiers $\mathcal{T} = (t_0, \dots, t_K)$ and byte budget $B$, \texttt{select\_multi\_tier\_mckp} solves a Multiple-Choice Knapsack DP maximizing recovered causal KL sensitivity:
+\begin{equation}
+\max_{\{t(m) \in \mathcal{T}\}} \sum_m s_m \, \alpha(t(m)) \quad \text{s.t.} \quad \sum_m \text{bytes}(m, t(m)) \le B.
+\end{equation}
+Two mechanisms prevent catastrophic sub-4-bit cliff effects:
+\begin{itemize}
+  \item \textbf{Empirical Dev-KL Tier Recovery ($\alpha_t$):} Linear MSE ratios ($\alpha_t = 1 - \text{MSE}_t/\text{MSE}_{\text{base}}$) understate the non-linear jump from \texttt{INT3} to \texttt{INT4}. Measuring uniform tier KL on \texttt{dev\_batches[:2]} yields empirical recovery $\alpha_{\text{int4}} = 0.9806$ vs.\ $\alpha_{\text{int8}} = 1.0000$, directing tight budgets toward protecting catastrophic \texttt{INT3} attention bottlenecks first.
+  \item \textbf{Automatic Floor Promotion (\texttt{auto\_floor}):} When $B$ suffices to accommodate a higher uniform tier $t_{\text{floor}}$ across all modules, the solver raises the base tier from \texttt{int3} to $t_{\text{floor}}$ (e.g., \texttt{int4} at $B \ge 4.25$~bpw) before allocating remaining headroom to \texttt{int8}/\texttt{ref}, preventing isolated straggler \texttt{int3} blocks from causing repetition loops.
+\end{itemize}
+
+\subsection{Coupled Greedy Dev Refinement and Exporters}
+Because single-module causal attributions assume additive error across blocks, additive 0--1 knapsack can over-restore modules whose error terms partially cancel. \texttt{select\_greedy\_dev\_refined} greedily evaluates top sensitivity-per-megabyte candidates on held-aside dev inputs and halts immediately when no remaining candidate decreases dev KL ($\Delta\text{KL}/\Delta\text{MB} \le 0$). Resulting per-module tier maps export natively to \texttt{llama.cpp} \texttt{--tensor-type} flags \citep{gerganov2023llamacpp}, \texttt{torchao} filter sets \citep{pytorch2024torchao}, and \texttt{llm-compressor} ignore/scheme mappings.
+
+\section{Experimental Validation}
+
+\subsection{Controlled Synthetic Scorecard (12 Runs)}
+Across 4 synthetic fault regimes $\times$ 3 seeds (\texttt{TinyTransformerLM} with post-training scale-invariant perturbations preserving exact FP32 outputs), \texttt{quantprobe} achieves \textbf{9/9 (100\%)} Top-1 and Top-3 planted-fault recall, \textbf{9/9 (100\%)} win rate over \texttt{first\_last} on \texttt{AURC-KL} (up to $30.9\times$ KL reduction on cascading early attention faults), and $\le 7.2 \times 10^{-6}$ \texttt{AURC-KL} on clean INT8 negative controls.
+
+\subsection{Open-Weights Study on \texttt{Qwen2.5-0.5B-Instruct} and \texttt{SmolLM2-135M-Instruct}}
+We evaluate \texttt{Qwen2.5-0.5B-Instruct} (24 layers, $14/2$ GQA, 168 linears, FP16 pass rate $100.0\%$ at $123.8$~PPL) and \texttt{SmolLM2-135M-Instruct} (30 layers, $9/3$ GQA, 210 linears) \citep{allal2025smollm2} over strictly disjoint splits: 16 prose calibration texts, 6 localization dev pairs, and 18 held-out tasks (8 JSON schemas, 6 arithmetic, 4 Python) plus 8 prose PPL passages. All GPU experiments execute within 4\,GB VRAM (peaking at $2.34$--$2.99$\,GiB).
+
+\begin{table}[t]
+\centering
+\caption{Multi-tier ISO-BPW study on \texttt{Qwen2.5-0.5B-Instruct} (\texttt{\{INT3, INT4, INT8, FP16\}}). Best pass rate per budget in bold.}
+\label{tab:multitier}
+\small
+\begin{tabular}{@{}rlrrrr@{}}
+\toprule
+Target BPW & Strategy & KL $\downarrow$ & Top-1 $\uparrow$ & PPL $\downarrow$ & Task Pass $\uparrow$ \\
+\midrule
+3.50 & \texttt{quantprobe\_multitier} & \textbf{0.9178} & \textbf{76.7\%} & \textbf{836.7} & \textbf{16.7\%} \\
+3.50 & \texttt{mse\_multitier} & 6.2723 & 16.6\% & 1211.9 & 0.0\% \\
+3.50 & \texttt{quantprobe\_binary} & 1.5375 & 61.7\% & 1745.6 & 0.0\% \\
+\midrule
+4.00 & \texttt{quantprobe\_multitier} & \textbf{0.3741} & \textbf{87.7\%} & \textbf{306.3} & \textbf{33.3\%} \\
+4.00 & \texttt{mse\_multitier} & 3.8689 & 28.9\% & 372.3 & 0.0\% \\
+4.00 & \texttt{quantprobe\_binary} & 1.2210 & 67.2\% & 1286.7 & 0.0\% \\
+\midrule
+4.25 & \texttt{quantprobe\_multitier} & \textbf{0.1059} & \textbf{94.5\%} & \textbf{201.7} & \textbf{77.8\%} \\
+4.25 & \texttt{mse\_multitier} & 2.8128 & 48.2\% & 210.7 & 0.0\% \\
+4.25 & \texttt{quantprobe\_binary} & 0.8705 & 74.7\% & 1040.5 & 0.0\% \\
+\midrule
+4.75 & \texttt{quantprobe\_multitier} & 0.0821 & \textbf{95.3\%} & 181.7 & \textbf{88.9\%} \\
+4.75 & \texttt{mse\_multitier} & \textbf{0.0703} & 94.1\% & \textbf{171.9} & 83.3\% \\
+4.75 & \texttt{quantprobe\_binary} & 0.7945 & 80.2\% & 971.9 & 5.6\% \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+As shown in Table~\ref{tab:multitier}, \texttt{quantprobe\_multitier} cuts \texttt{AURC-KL} by $9.5\times$ relative to \texttt{mse\_multitier} ($0.3440$ vs.\ $3.2732$, task AURC $54.4\%$ vs.\ $16.7\%$) and $3.2\times$ vs.\ binary \texttt{INT3+FP16} ($1.0952$, $1.1\%$). At $4.00$~bpw, promoting critical attention KV/Q projections to \texttt{INT8} ($1.5\%$ of weights) and sensitive blocks to \texttt{INT4} ($67.5\%$) recovers $6/18$ tasks with zero regressions while \texttt{mse\_multitier} repeats incoherent tokens at $0.0\%$.
+
+\begin{table}[t]
+\centering
+\caption{Domain-matched INT3 AWQ + multi-tier MCKP vs.\ prose-only AWQ on \texttt{Qwen2.5-0.5B-Instruct}.}
+\label{tab:domain_awq}
+\small
+\begin{tabular}{@{}lrrrrl@{}}
+\toprule
+Configuration & BPW & KL $\downarrow$ & PPL $\downarrow$ & Pass $\uparrow$ & Allocation (`int3/int4/int8/ref`) \\
+\midrule
+Prose AWQ (uniform INT3) & 3.25 & 1.4972 & 674.6 & 0.0\% & 100\% / 0 / 0 / 0 \\
+Mixed AWQ (uniform INT3) & 3.26 & 1.2469 & 942.0 & \textbf{5.6\%} & 100\% / 0 / 0 / 0 \\
+Mixed AWQ + \texttt{quantprobe} & 3.75 & 0.2409 & 359.1 & \textbf{55.6\%} & 55.8\% / 43.0\% / 1.2\% / 0 \\
+Mixed AWQ + \texttt{quantprobe} & 4.25 & 0.1545 & 203.3 & \textbf{77.8\%} & 14.4\% / 82.4\% / 3.1\% / 0.1\% \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Table~\ref{tab:domain_awq} isolates calibration alignment: mixing two dev batches into AWQ reduces channel peak amplification from $140.26\times$ to $1.00\times$ (\texttt{mean\_awq\_sqnr\_gap\_db} $= 0.065$\,dB) and allows multi-tier repair to reach \textbf{55.6\%} at \textbf{3.75~bpw} ($0.5$~bpw smaller than uniform INT4). Finally, on \texttt{Qwen2.5-0.5B} INT4 RTN, additive knapsack dips from $88.9\%$ ($5\%$ FP16) to $66.7\%$ ($15\%$ FP16, $6.00$~bpw), whereas \texttt{quantprobe\_greedy} rejects dev-KL-increasing moves and self-terminates at \textbf{4.72~bpw} ($4.0\%$ FP16), retaining \textbf{88.9\%} accuracy ($+22.2$\,pp at $-1.28$~bpw).
+
+\section{Limitations and Future Work}
+\texttt{SwitchableQuantLinear} verifies exact bit-packed memory footprints via transient dequantization, leaving fused multi-tier CUDA kernel execution to target inference engines (\texttt{llama.cpp}, \texttt{torchao}, \texttt{vLLM}). Future scaling extends evaluation beyond $0.135\text{B}$--$0.5\text{B}$ checkpoints to $3\text{B}$--$7\text{B}$ models on GSM8K and HumanEval via the provided \texttt{benchmarks/scale\_benchmark.py} harness.
+
+\bibliographystyle{plainnat}
+\bibliography{references}
+\end{document}
