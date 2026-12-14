@@ -1,5 +1,6 @@
 # quantprobe
 
+[![PyPI](https://img.shields.io/pypi/v/quantprobe-llm?color=38bdf8)](https://pypi.org/project/quantprobe-llm/)
 [![CI](https://github.com/Faisal-Fayaz/quantprobe/actions/workflows/ci.yml/badge.svg)](https://github.com/Faisal-Fayaz/quantprobe/actions/workflows/ci.yml)
 [![Live Demo](https://img.shields.io/badge/Docs-Interactive_Reports-34d399)](https://Faisal-Fayaz.github.io/quantprobe/)
 [![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/Faisal-Fayaz/quantprobe/blob/main/examples/quantprobe_colab_scale_study.ipynb)
