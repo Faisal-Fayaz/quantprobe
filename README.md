@@ -149,7 +149,7 @@ See [`examples/quickstart.py`](examples/quickstart.py) for an offline PyTorch wa
 ## Reproducing Everything & Documentation
 
 ```bash
-# 1. Offline unit & integration tests (84 tests)
+# 1. Offline unit & integration tests (85 tests)
 pytest -v
 
 # 2. Controlled 12-run synthetic validation scorecard (~1 min)

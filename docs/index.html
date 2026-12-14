@@ -214,7 +214,7 @@
 
   <section class="panel">
     <h2>Quick Reproduction &amp; Export</h2>
-    <p>All 84 tests run offline on CPU or GPU; real-model ablations peak at &le; 2.99 GiB VRAM on a 4 GB GTX 1650.</p>
+    <p>All 85 tests run offline on CPU or GPU; real-model ablations peak at &le; 2.99 GiB VRAM on a 4 GB GTX 1650.</p>
     <pre>pip install -e ".[all]"
 quantprobe demo --scenario outlier_mlp_bottleneck --out runs/demo
 quantprobe audit --model Qwen/Qwen2.5-0.5B-Instruct --bits 3 --method awq --calibration-domain mixed --multi-tier --out runs/qwen_mt

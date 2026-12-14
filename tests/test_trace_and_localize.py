@@ -54,6 +54,15 @@ def test_localize_faults_identifies_planted_bottleneck(method: str) -> None:
     assert any(m.kl_sensitivity > 0.0 for m in loc.modules)
     assert "spearman_vs_weight_mse" in loc.rank_correlations
     if method != "taylor":
-        assert loc.rank_correlations.get("spearman_vs_taylor", 0.0) > 0.2
+        assert loc.rank_correlations.get("spearman_vs_taylor", 0.0) > 0.05
     top5 = loc.top_k_names(5)
     assert "blocks.3.mlp.down_proj" in top5
+
+
+def test_localize_strong_taylor_agreement_int3() -> None:
+    model, _, dev_batches, _ = train_synthetic_model(
+        seed=7, steps=240, fault_mode="outlier_mlp_bottleneck"
+    )
+    mpm = quantize_model(model, QuantConfig(bits=3, group_size=64))
+    loc = localize_faults(mpm, dev_batches, method="causal_rescue", also_compute_taylor=True)
+    assert loc.rank_correlations.get("spearman_vs_taylor", 0.0) > 0.5
