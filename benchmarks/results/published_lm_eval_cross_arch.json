@@ -1,0 +1,266 @@
+{
+  "tasks": [
+    "arc_easy",
+    "winogrande",
+    "lambada_openai"
+  ],
+  "smol_limit_per_task": 100,
+  "qwen_limit_per_task": 75,
+  "models": {
+    "Qwen2.5-0.5B-Instruct": {
+      "architecture": "Qwen2ForCausalLM",
+      "results": [
+        {
+          "condition": "fp16_reference",
+          "effective_bpw": 16.0,
+          "mean_score": 0.5689,
+          "tasks": {
+            "arc_easy": {
+              "acc": 0.64,
+              "acc_norm": 0.6533
+            },
+            "winogrande": {
+              "acc": 0.6133
+            },
+            "lambada_openai": {
+              "perplexity": 16.0039,
+              "acc": 0.44
+            }
+          }
+        },
+        {
+          "condition": "uniform_int3",
+          "effective_bpw": 3.25,
+          "mean_score": 0.3155,
+          "tasks": {
+            "arc_easy": {
+              "acc": 0.3467,
+              "acc_norm": 0.3333
+            },
+            "winogrande": {
+              "acc": 0.56
+            },
+            "lambada_openai": {
+              "perplexity": 1880.0911,
+              "acc": 0.0533
+            }
+          }
+        },
+        {
+          "condition": "mse_multitier_4.00",
+          "effective_bpw": 4.0,
+          "mean_score": 0.4533,
+          "tasks": {
+            "arc_easy": {
+              "acc": 0.56,
+              "acc_norm": 0.52
+            },
+            "winogrande": {
+              "acc": 0.5867
+            },
+            "lambada_openai": {
+              "perplexity": 53.2407,
+              "acc": 0.2533
+            }
+          }
+        },
+        {
+          "condition": "quantprobe_multitier_4.00",
+          "effective_bpw": 4.0,
+          "mean_score": 0.5467,
+          "tasks": {
+            "arc_easy": {
+              "acc": 0.5733,
+              "acc_norm": 0.6267
+            },
+            "winogrande": {
+              "acc": 0.6533
+            },
+            "lambada_openai": {
+              "perplexity": 39.7861,
+              "acc": 0.36
+            }
+          }
+        },
+        {
+          "condition": "uniform_int4",
+          "effective_bpw": 4.25,
+          "mean_score": 0.5556,
+          "tasks": {
+            "arc_easy": {
+              "acc": 0.68,
+              "acc_norm": 0.7333
+            },
+            "winogrande": {
+              "acc": 0.5867
+            },
+            "lambada_openai": {
+              "perplexity": 24.8118,
+              "acc": 0.3467
+            }
+          }
+        },
+        {
+          "condition": "quantprobe_multitier_4.75",
+          "effective_bpw": 4.75,
+          "mean_score": 0.56,
+          "tasks": {
+            "arc_easy": {
+              "acc": 0.6533,
+              "acc_norm": 0.6667
+            },
+            "winogrande": {
+              "acc": 0.6267
+            },
+            "lambada_openai": {
+              "perplexity": 22.9521,
+              "acc": 0.3867
+            }
+          }
+        }
+      ]
+    },
+    "SmolLM2-135M-Instruct": {
+      "architecture": "LlamaForCausalLM",
+      "rank_correlations": {
+        "spearman_vs_weight_mse": 0.3400432783823006,
+        "spearman_vs_weight_rel_l2": 0.12426761212017105,
+        "spearman_vs_taylor": 0.033832356040145055
+      },
+      "strategy_summaries": {
+        "quantprobe_multitier": {
+          "aurc_kl": 0.45232043478418793,
+          "aurc_top1_agreement": 0.7839200367647059,
+          "aurc_task_pass_rate": 0.18902777777777777,
+          "min_ref_fraction_for_95pct_top1": null,
+          "min_ref_fraction_for_90pct_task": null
+        },
+        "mse_multitier": {
+          "aurc_kl": 0.5724071611376369,
+          "aurc_top1_agreement": 0.7783088235294118,
+          "aurc_task_pass_rate": 0.14444444444444443,
+          "min_ref_fraction_for_95pct_top1": null,
+          "min_ref_fraction_for_90pct_task": null
+        },
+        "quantprobe_binary": {
+          "aurc_kl": 1.9217081005791103,
+          "aurc_top1_agreement": 0.4740887046307885,
+          "aurc_task_pass_rate": 0.0,
+          "min_ref_fraction_for_95pct_top1": null,
+          "min_ref_fraction_for_90pct_task": null
+        }
+      },
+      "results": [
+        {
+          "condition": "fp16_reference",
+          "effective_bpw": 16.0,
+          "mean_score": 0.4133,
+          "tasks": {
+            "arc_easy": {
+              "acc": 0.47,
+              "acc_norm": 0.41
+            },
+            "winogrande": {
+              "acc": 0.48
+            },
+            "lambada_openai": {
+              "perplexity": 36.7585,
+              "acc": 0.35
+            }
+          }
+        },
+        {
+          "condition": "uniform_int3",
+          "effective_bpw": 3.25,
+          "mean_score": 0.28,
+          "tasks": {
+            "arc_easy": {
+              "acc": 0.34,
+              "acc_norm": 0.3
+            },
+            "winogrande": {
+              "acc": 0.54
+            },
+            "lambada_openai": {
+              "perplexity": 13291.5372,
+              "acc": 0.0
+            }
+          }
+        },
+        {
+          "condition": "mse_multitier_4.00",
+          "effective_bpw": 4.0,
+          "mean_score": 0.36,
+          "tasks": {
+            "arc_easy": {
+              "acc": 0.4,
+              "acc_norm": 0.33
+            },
+            "winogrande": {
+              "acc": 0.56
+            },
+            "lambada_openai": {
+              "perplexity": 182.5335,
+              "acc": 0.19
+            }
+          }
+        },
+        {
+          "condition": "quantprobe_multitier_4.00",
+          "effective_bpw": 3.999,
+          "mean_score": 0.3333,
+          "tasks": {
+            "arc_easy": {
+              "acc": 0.36,
+              "acc_norm": 0.36
+            },
+            "winogrande": {
+              "acc": 0.53
+            },
+            "lambada_openai": {
+              "perplexity": 237.7308,
+              "acc": 0.11
+            }
+          }
+        },
+        {
+          "condition": "uniform_int4",
+          "effective_bpw": 4.25,
+          "mean_score": 0.3467,
+          "tasks": {
+            "arc_easy": {
+              "acc": 0.39,
+              "acc_norm": 0.34
+            },
+            "winogrande": {
+              "acc": 0.53
+            },
+            "lambada_openai": {
+              "perplexity": 118.1586,
+              "acc": 0.17
+            }
+          }
+        },
+        {
+          "condition": "quantprobe_multitier_4.75",
+          "effective_bpw": 4.75,
+          "mean_score": 0.3667,
+          "tasks": {
+            "arc_easy": {
+              "acc": 0.45,
+              "acc_norm": 0.39
+            },
+            "winogrande": {
+              "acc": 0.5
+            },
+            "lambada_openai": {
+              "perplexity": 74.2354,
+              "acc": 0.21
+            }
+          }
+        }
+      ]
+    }
+  },
+  "runtime_seconds": 746.88
+}

@@ -131,9 +131,21 @@ def test_export_recipes_diff_and_multitier_report(tmp_path: Path) -> None:
     assert exp["llamacpp"]["num_overrides"] >= 1
     assert "--tensor-type" in exp["llamacpp"]["command"]
     assert (exp_dir / "llama_quantize.sh").exists()
-    compile(
-        (exp_dir / "torchao_recipe.py").read_text(encoding="utf-8"), "torchao_recipe.py", "exec"
-    )
+    snippet = (exp_dir / "torchao_recipe.py").read_text(encoding="utf-8")
+    assert "INT3_MODULES" in snippet
+    assert "IntxWeightOnlyConfig" in snippet
+    compile(snippet, "torchao_recipe.py", "exec")
+
+    # Verify generated torchao_recipe.py runs cleanly on CPU when torchao is installed
+    try:
+        import torchao  # noqa: F401
+    except ImportError:
+        pass
+    else:
+        ns: dict[str, Any] = {}
+        exec(compile(snippet, "torchao_recipe.py", "exec"), ns)
+        ns["apply_quantprobe_torchao"](model)
+        assert callable(ns["apply_quantprobe_torchao"])
 
     payload_a["exports"] = exp
     html_out = tmp_path / "report.html"

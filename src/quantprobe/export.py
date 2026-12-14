@@ -167,8 +167,11 @@ def export_llama_cpp_recipe(
     }
 
 
-def export_torchao_recipe(precision_map: dict[str, str]) -> dict[str, Any]:
-    """Generate a torchao mixed-precision filter recipe and ready-to-run Python snippet."""
+def export_torchao_recipe(
+    precision_map: dict[str, str],
+    group_size: int = 64,
+) -> dict[str, Any]:
+    """Generate a portable torchao mixed-precision recipe covering INT2/INT3/INT4/INT8/FP16."""
     by_tier: dict[str, list[str]] = {}
     for name, tier in sorted(precision_map.items()):
         by_tier.setdefault(tier, []).append(name)
@@ -177,44 +180,127 @@ def export_torchao_recipe(precision_map: dict[str, str]) -> dict[str, Any]:
     int8_list = by_tier.get("int8", [])
     int4_list = by_tier.get("int4", [])
     int3_list = by_tier.get("int3", [])
+    int2_list = by_tier.get("int2", [])
+
+    tier_sets = {
+        "int8": int8_list,
+        "int4": int4_list,
+        "int3": int3_list,
+        "int2": int2_list,
+    }
+    gs_expr = f"PerGroup({int(group_size)})" if int(group_size) > 0 else "PerAxis(axis=0)"
 
     lines = [
-        '"""Auto-generated torchao mixed-precision quantization recipe from quantprobe."""',
+        '"""Auto-generated portable torchao mixed-precision quantization recipe from quantprobe."""',
         "",
+        "import torch",
         "import torch.nn as nn",
-        "from torchao.quantization import Int4WeightOnlyConfig, Int8WeightOnlyConfig, quantize_",
+        "from torchao.quantization import IntxWeightOnlyConfig, PerAxis, PerGroup, quantize_",
         "",
+        f"GROUP_SIZE = {int(group_size)}",
         f"KEEP_REF_MODULES = set({json.dumps(ref_list, indent=2)})",
         f"INT8_MODULES = set({json.dumps(int8_list, indent=2)})",
         f"INT4_MODULES = set({json.dumps(int4_list, indent=2)})",
+        f"INT3_MODULES = set({json.dumps(int3_list, indent=2)})",
+        f"INT2_MODULES = set({json.dumps(int2_list, indent=2)})",
+        "",
+        "_TIER_MAP = {",
+        '    "int8": (torch.int8, INT8_MODULES),',
+        '    "int4": (torch.int4, INT4_MODULES),',
+        '    "int3": (torch.int3, INT3_MODULES),',
+        '    "int2": (torch.int2, INT2_MODULES),',
+        "}",
         "",
         "def apply_quantprobe_torchao(model: nn.Module) -> None:",
-        "    if INT8_MODULES:",
+        '    """Apply quantprobe tier assignments cleanly across CPU and CUDA via IntxWeightOnlyConfig."""',
+        "    for _tier_name, (w_dtype, targets) in _TIER_MAP.items():",
+        "        if not targets:",
+        "            continue",
+        "        # Use PerGroup when input dims match group_size, else PerAxis fallback",
         "        quantize_(",
         "            model,",
-        "            Int8WeightOnlyConfig(),",
-        "            filter_fn=lambda mod, fqn: isinstance(mod, nn.Linear) and fqn in INT8_MODULES,",
+        f"            IntxWeightOnlyConfig(weight_dtype=w_dtype, granularity={gs_expr}),",
+        "            filter_fn=lambda mod, fqn, _t=targets: (",
+        "                isinstance(mod, nn.Linear)",
+        "                and fqn in _t",
+        "                and (GROUP_SIZE <= 0 or mod.in_features % GROUP_SIZE == 0)",
+        "            ),",
         "        )",
-        "    # Apply 4-bit weight-only to remaining non-protected linear layers",
-        "    quantize_(",
-        "        model,",
-        "        Int4WeightOnlyConfig(group_size=64),",
-        "        filter_fn=lambda mod, fqn: (",
-        "            isinstance(mod, nn.Linear)",
-        "            and fqn not in KEEP_REF_MODULES",
-        "            and fqn not in INT8_MODULES",
-        "        ),",
-        "    )",
+        "        quantize_(",
+        "            model,",
+        "            IntxWeightOnlyConfig(weight_dtype=w_dtype, granularity=PerAxis(axis=0)),",
+        "            filter_fn=lambda mod, fqn, _t=targets: (",
+        "                isinstance(mod, nn.Linear)",
+        "                and fqn in _t",
+        "                and GROUP_SIZE > 0",
+        "                and mod.in_features % GROUP_SIZE != 0",
+        "            ),",
+        "        )",
     ]
 
     return {
+        "group_size": int(group_size),
         "tier_counts": {k: len(v) for k, v in by_tier.items()},
         "keep_ref_modules": ref_list,
-        "int8_modules": int8_list,
-        "int4_modules": int4_list,
-        "int3_modules": int3_list,
+        "int8_modules": tier_sets["int8"],
+        "int4_modules": tier_sets["int4"],
+        "int3_modules": tier_sets["int3"],
+        "int2_modules": tier_sets["int2"],
         "python_snippet": "\n".join(lines) + "\n",
     }
+
+
+def apply_torchao_precision_map(
+    model: Any,
+    precision_map: dict[str, str],
+    group_size: int = 64,
+) -> dict[str, int]:
+    """Execute a quantprobe precision map directly on a live PyTorch model via torchao."""
+    try:
+        import torch
+        import torch.nn as nn
+        from torchao.quantization import IntxWeightOnlyConfig, PerAxis, PerGroup, quantize_
+    except ImportError as exc:
+        raise ImportError(
+            "torchao is required to execute exported recipes live (`pip install torchao`)."
+        ) from exc
+
+    tier_dtypes = {
+        "int8": torch.int8,
+        "int4": torch.int4,
+        "int3": torch.int3,
+        "int2": torch.int2,
+    }
+    applied: dict[str, int] = {"ref": 0}
+    for tier, w_dtype in tier_dtypes.items():
+        targets = {name for name, assigned in precision_map.items() if assigned == tier}
+        if not targets:
+            continue
+        applied[tier] = len(targets)
+        if group_size > 0:
+            quantize_(
+                model,
+                IntxWeightOnlyConfig(weight_dtype=w_dtype, granularity=PerGroup(group_size)),
+                filter_fn=lambda mod, fqn, _t=targets: (
+                    isinstance(mod, nn.Linear) and fqn in _t and mod.in_features % group_size == 0
+                ),
+            )
+            quantize_(
+                model,
+                IntxWeightOnlyConfig(weight_dtype=w_dtype, granularity=PerAxis(axis=0)),
+                filter_fn=lambda mod, fqn, _t=targets: (
+                    isinstance(mod, nn.Linear) and fqn in _t and mod.in_features % group_size != 0
+                ),
+            )
+        else:
+            quantize_(
+                model,
+                IntxWeightOnlyConfig(weight_dtype=w_dtype, granularity=PerAxis(axis=0)),
+                filter_fn=lambda mod, fqn, _t=targets: isinstance(mod, nn.Linear) and fqn in _t,
+            )
+
+    applied["ref"] = sum(1 for assigned in precision_map.values() if assigned == "ref")
+    return applied
 
 
 def export_llm_compressor_recipe(precision_map: dict[str, str]) -> dict[str, Any]:
@@ -231,6 +317,61 @@ def export_llm_compressor_recipe(precision_map: dict[str, str]) -> dict[str, Any
     }
 
 
+def export_huggingface_bundle(
+    precision_map: dict[str, str],
+    meta: dict[str, Any],
+    model_name: str,
+    group_size: int = 64,
+) -> dict[str, Any]:
+    """Generate HuggingFace-compatible mixed-precision config and Model Card snippet."""
+    tier_counts: dict[str, int] = {}
+    for tier in precision_map.values():
+        tier_counts[tier] = tier_counts.get(tier, 0) + 1
+
+    ignore_modules = sorted(name for name, tier in precision_map.items() if tier == "ref")
+    hf_config = {
+        "quant_method": "quantprobe-mixed-precision",
+        "source_model": model_name,
+        "base_tier": meta.get("base_tier", "int4"),
+        "group_size": int(group_size),
+        "strategy": meta.get("strategy"),
+        "effective_bpw": meta.get("effective_bpw"),
+        "heldout_kl": meta.get("heldout_kl"),
+        "task_pass_rate": meta.get("task_pass_rate"),
+        "modules_to_not_convert": ignore_modules,
+        "tier_counts": tier_counts,
+        "module_tiers": dict(sorted(precision_map.items())),
+    }
+
+    bpw_val = meta.get("effective_bpw")
+    bpw_str = f"{float(bpw_val):.2f} bpw" if bpw_val is not None else "n/a"
+    pass_val = meta.get("task_pass_rate")
+    pass_str = f"{float(pass_val) * 100:.1f}%" if pass_val is not None else "n/a"
+    tier_lines = ", ".join(f"`{k}`: {v}" for k, v in sorted(tier_counts.items()))
+
+    card_snippet = (
+        f"---\n"
+        f"base_model: {model_name}\n"
+        f"tags:\n"
+        f"  - quantprobe\n"
+        f"  - mixed-precision\n"
+        f"  - quantization\n"
+        f"---\n\n"
+        f"# {Path(model_name).name} — quantprobe Mixed-Precision Recipe ({bpw_str})\n\n"
+        f"This mixed-precision allocation was solved by [`quantprobe`](https://github.com/Faisal-Fayaz/quantprobe) "
+        f"using causal output-KL fault localization instead of local layer MSE.\n\n"
+        f"- **Strategy:** `{meta.get('strategy')}`\n"
+        f"- **Effective Bitwidth:** `{bpw_str}`\n"
+        f"- **Tier Breakdown (modules):** {tier_lines}\n"
+        f"- **Held-out Task Pass Rate:** `{pass_str}`\n\n"
+        f"See `torchao_recipe.py`, `llama_quantize.sh`, and `quantprobe_hf_config.json` in this export bundle.\n"
+    )
+    return {
+        "hf_config": hf_config,
+        "model_card_markdown": card_snippet,
+    }
+
+
 def export_all_recipes(
     payload: dict[str, Any],
     out_dir: str | Path,
@@ -240,7 +381,7 @@ def export_all_recipes(
     imatrix_path: str | None = None,
     cap_ref_to_q8: bool = False,
 ) -> dict[str, Any]:
-    """Write llama.cpp, torchao, and llm-compressor deployment artifacts to `out_dir`."""
+    """Write llama.cpp, torchao, llm-compressor, and HuggingFace artifacts to `out_dir`."""
     p_map, meta = resolve_precision_map_from_payload(
         payload, strategy=strategy, target_bpw=target_bpw, keep_ratio=keep_ratio
     )
@@ -256,8 +397,10 @@ def export_all_recipes(
         imatrix_path=imatrix_path,
         cap_ref_to_q8=cap_ref_to_q8,
     )
-    torchao = export_torchao_recipe(p_map)
+    group_size = int(payload.get("quant_config", {}).get("group_size", 64))
+    torchao = export_torchao_recipe(p_map, group_size=group_size)
     llm_comp = export_llm_compressor_recipe(p_map)
+    hf_bundle = export_huggingface_bundle(p_map, meta, model_name=model_name, group_size=group_size)
 
     out = Path(out_dir)
     out.mkdir(parents=True, exist_ok=True)
@@ -270,6 +413,10 @@ def export_all_recipes(
     (out / "quantprobe_recipe.json").write_text(
         json.dumps(recipe_bundle, indent=2), encoding="utf-8"
     )
+    (out / "quantprobe_hf_config.json").write_text(
+        json.dumps(hf_bundle["hf_config"], indent=2), encoding="utf-8"
+    )
+    (out / "MODEL_CARD_SNIPPET.md").write_text(hf_bundle["model_card_markdown"], encoding="utf-8")
     (out / "llama_quantize.sh").write_text(
         "#!/usr/bin/env bash\nset -euo pipefail\n\n" + llamacpp["command"] + "\n",
         encoding="utf-8",
@@ -281,8 +428,11 @@ def export_all_recipes(
         "llamacpp": llamacpp,
         "torchao": torchao,
         "llm_compressor": llm_comp,
+        "huggingface": hf_bundle,
         "files": [
             str(out / "quantprobe_recipe.json"),
+            str(out / "quantprobe_hf_config.json"),
+            str(out / "MODEL_CARD_SNIPPET.md"),
             str(out / "llama_quantize.sh"),
             str(out / "torchao_recipe.py"),
         ],

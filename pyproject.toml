@@ -3,8 +3,8 @@ requires = ["setuptools>=68.0"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "quantprobe"
-version = "0.2.0"
+name = "quantprobe-llm"
+version = "0.3.0"
 description = "Mechanistic fault localization, calibration-shift auditing, and surgical mixed-precision repair for quantized neural networks."
 readme = "README.md"
 requires-python = ">=3.10"
@@ -40,12 +40,19 @@ hf = [
 analysis = [
   "scipy>=1.10",
 ]
+eval = [
+  "lm-eval>=0.4.4",
+  "accelerate>=0.30",
+]
+export = [
+  "torchao>=0.12",
+]
 dev = [
   "pytest>=8.0",
   "ruff>=0.4",
 ]
 all = [
-  "quantprobe[hf,analysis,dev]",
+  "quantprobe-llm[hf,analysis,eval,export,dev]",
 ]
 
 [project.scripts]

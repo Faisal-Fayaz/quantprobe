@@ -27,11 +27,13 @@ Switching precision (`set_mode`, `set_precision_map`, `prepare_tiers`) toggles a
 - **Coupled Greedy Refinement (`select_greedy_dev_refined`):** iteratively evaluates top remaining sensitivity/MB candidates on `dev_batches` and stops early when no candidate produces positive dev-KL drop.
 - **Floor-Aware Multi-Tier MCKP (`select_multi_tier_mckp`, `optimize_multi_tier_precision`):** raises uniform tier floor (`auto_floor=True`) once budget exceeds a higher uniform tier, calibrates per-tier causal recovery on dev batches (`estimate_tier_kl_recovery`), and solves Multiple-Choice Knapsack DP across `{int3, int4, int8, ref}` vs. `mse_multitier` and `quantprobe_binary`.
 
-## 5. Deployment Exporters & Diffing (`export.py` & `compare.py`)
+## 5. Deployment Exporters, EleutherAI Harness & LoRA KL Repair (`export.py`, `harness.py`, `distill.py`, `compare.py`)
 
-- **`export.py`**: converts HF/GPT-2 module paths into GGUF tensor names (`hf_to_gguf_tensor_name`) and emits `llama_quantize.sh` (`--tensor-type` overrides), `torchao_recipe.py` (`Int8WeightOnlyConfig` / `Int4WeightOnlyConfig`), and `quantprobe_recipe.json` (`llm-compressor` ignore/scheme overrides).
+- **`export.py`**: converts HF/GPT-2 module paths into GGUF tensor names (`hf_to_gguf_tensor_name`) and emits `llama_quantize.sh` (`--tensor-type` overrides), portable `torchao_recipe.py` (`IntxWeightOnlyConfig` across `int2`/`int3`/`int4`/`int8` + live `apply_torchao_precision_map()`), `quantprobe_recipe.json` (`llm-compressor` ignore/scheme overrides), and HuggingFace bundle metadata (`quantprobe_hf_config.json`, `MODEL_CARD_SNIPPET.md`).
+- **`harness.py`**: wraps `MixedPrecisionModel` or live `torchao`-quantized PyTorch modules into EleutherAI `lm-evaluation-harness` (`evaluate_with_lm_eval`, `compare_lm_eval_configurations`) inside `cached_eval()` without reloading base weights.
+- **`distill.py`**: attaches frozen-base FP32 low-rank adapters (`LoRALinearRepair`) strictly on top-$k$ `quantprobe`-localized modules and runs CPU-cached teacher KL distillation (`distill_quantized_repair`) within 4 GB VRAM.
 - **`compare.py`**: diffs saved JSON reports (`compare_saved_reports`) or live tier configurations (`compare_live_configurations`) to surface Spearman sensitivity shifts and task-level `recovered` / `regressed` transitions.
 
 ## 6. High-Level API, CLI & Interactive Report (`api.py`, `cli.py`, `report.py`)
 
-`probe_model()` orchestrates end-to-end quantization, tracing, localization, domain-shift audit, binary or multi-tier optimization, and recipe export in one call, powering `quantprobe audit`. The CLI additionally provides offline `demo`, `export`, `diff`, and `report` subcommands, rendering a zero-dependency interactive dark-mode `report.html` with stacked multi-tier allocation bars and copy-ready deployment snippets.
+`probe_model()` orchestrates end-to-end quantization, tracing, localization, domain-shift audit, binary or multi-tier optimization, and recipe export in one call, powering `quantprobe audit`. The CLI additionally provides offline `demo`, `export`, `diff`, `report`, `benchmark` (`lm-eval`), and `repair-lora` subcommands, rendering a zero-dependency interactive dark-mode `report.html` with stacked multi-tier allocation bars and copy-ready deployment snippets.

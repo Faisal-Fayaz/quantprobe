@@ -1,0 +1,113 @@
+{
+  "model": "Qwen2.5-0.5B-Instruct",
+  "quant_config": {
+    "bits": 3,
+    "group_size": 64,
+    "symmetric": true,
+    "method": "rtn",
+    "clip_percentile": null,
+    "awq_alphas": [
+      0.0,
+      0.25,
+      0.5,
+      0.75,
+      1.0
+    ]
+  },
+  "distill_batches": "mixed(8 prose + 6 dev)",
+  "runtime_seconds": 286.53,
+  "results": [
+    {
+      "condition": "uniform_int3_baseline",
+      "base_bpw": 3.25,
+      "extra_bpw": 0.0,
+      "effective_bpw": 3.25,
+      "trainable_params": 0,
+      "distill_kl_before": null,
+      "distill_kl_after": null,
+      "heldout_kl": 8.234949,
+      "heldout_prose_ppl": 2871.17,
+      "task_pass_rate": 0.0,
+      "tasks_passed": 0,
+      "tasks_total": 18,
+      "passed_ids": []
+    },
+    {
+      "condition": "int3_lora_kl_top16_mse",
+      "base_bpw": 3.25,
+      "extra_bpw": 0.0067,
+      "effective_bpw": 3.2567,
+      "trainable_params": 149504,
+      "distill_kl_before": 5.309519,
+      "distill_kl_after": 2.335389,
+      "heldout_kl": 5.269984,
+      "heldout_prose_ppl": 1444.63,
+      "task_pass_rate": 0.0,
+      "tasks_passed": 0,
+      "tasks_total": 18,
+      "passed_ids": []
+    },
+    {
+      "condition": "int3_lora_kl_top16_quantprobe",
+      "base_bpw": 3.25,
+      "extra_bpw": 0.012,
+      "effective_bpw": 3.262,
+      "trainable_params": 269312,
+      "distill_kl_before": 5.309519,
+      "distill_kl_after": 0.6607,
+      "heldout_kl": 3.485067,
+      "heldout_prose_ppl": 1319.51,
+      "task_pass_rate": 0.0,
+      "tasks_passed": 0,
+      "tasks_total": 18,
+      "passed_ids": []
+    },
+    {
+      "condition": "quantprobe_multitier_4.00_base",
+      "base_bpw": 4.0,
+      "extra_bpw": 0.0,
+      "effective_bpw": 4.0,
+      "trainable_params": 0,
+      "distill_kl_before": null,
+      "distill_kl_after": null,
+      "heldout_kl": 0.374301,
+      "heldout_prose_ppl": 306.28,
+      "task_pass_rate": 0.3333,
+      "tasks_passed": 6,
+      "tasks_total": 18,
+      "passed_ids": [
+        "test_json_03",
+        "test_json_04",
+        "test_math_01",
+        "test_math_02",
+        "test_math_06",
+        "test_py_02"
+      ]
+    },
+    {
+      "condition": "quantprobe_multitier_4.00_plus_lora",
+      "base_bpw": 4.0,
+      "extra_bpw": 0.012,
+      "effective_bpw": 4.012,
+      "trainable_params": 269312,
+      "distill_kl_before": 0.606143,
+      "distill_kl_after": 0.221724,
+      "heldout_kl": 0.172326,
+      "heldout_prose_ppl": 279.47,
+      "task_pass_rate": 0.5,
+      "tasks_passed": 9,
+      "tasks_total": 18,
+      "passed_ids": [
+        "test_json_01",
+        "test_json_03",
+        "test_json_04",
+        "test_json_05",
+        "test_json_06",
+        "test_math_01",
+        "test_math_02",
+        "test_math_04",
+        "test_py_03"
+      ]
+    }
+  ]
+}

@@ -16,14 +16,15 @@
 
 Most quantization toolkits either allocate bitwidths using **local layer reconstruction MSE** (`ExLlamaV2`, `llm-compressor` HIGGS), ship static curated profiles (`Unsloth Dynamic GGUF`), or optimize blind prose perplexity (`AWQ` without domain checks). Across open-weights instruct models (`Qwen2.5-0.5B-Instruct`, `SmolLM2-135M-Instruct`), we show that **local weight MSE correlates negatively (`ρ ∈ [-0.133, -0.009]`) with downstream task sensitivity**: large MLP layers dominate weight-MSE budgets while tiny GQA attention projections (`v_proj`, `o_proj`) silently break structured JSON, math, and code synthesis.
 
-| Capability | Local-MSE Allocators (`EXL2` / `HIGGS`) | Static Mixed GGUF (`Unsloth`) | Calibration Scalers (`AWQ` / `GPTQ`) | **`quantprobe` v0.2** |
+| Capability | Local-MSE Allocators (`EXL2` / `HIGGS`) | Static Mixed GGUF (`Unsloth`) | Calibration Scalers (`AWQ` / `GPTQ`) | **`quantprobe` v0.3** |
 | --- | --- | --- | --- | --- |
 | Causal output KL localization & 1-pass Taylor | ✗ (layer MSE only) | Offline only | ✗ | ✓ (`causal_rescue`, `layer_rescue`, `taylor`) |
 | Streaming logit-lens & margin-collapse tracer | ✗ | ✗ | ✗ | ✓ (`trace_divergence`) |
 | Prose → structured domain shift audit | ✗ | ✗ | ✗ | ✓ (`audit_calibration_shift`) |
 | Floor-aware Multi-Tier MCKP (`INT2..INT8 + FP16`) | Layer-MSE objective | Fixed per-repo | Uniform precision | ✓ (`optimize_multi_tier_precision`) |
 | Coupled greedy dev refinement (anti-dip) | ✗ | Manual | ✗ | ✓ (`select_greedy_dev_refined`) |
-| Local runnable exporters (`llama.cpp`, `torchao`, `vLLM`) | Internal / single | Pre-built binary only | Config only | ✓ (`quantprobe export`) |
+| Surgical LoRA KL-distillation repair | ✗ | ✗ | ✗ | ✓ (`distill_quantized_repair`, `+0.012 bpw`) |
+| Verified runtime exporters & `lm-eval` harness | Internal / single | Pre-built binary only | Config only | ✓ (`torchao` live, `llama.cpp`, `lm-eval`, HF card) |
 | Task-transition checkpoint diffing | ✗ | ✗ | ✗ | ✓ (`quantprobe diff`) |
 
 ---
@@ -64,7 +65,15 @@ On `Qwen2.5-0.5B INT4 RTN`, additive knapsack (`quantprobe`) dips from **88.9%**
 
 ![Qwen2.5-0.5B INT4 Greedy Dev Refinement](docs/figures/pareto_task_qwen25_05b_int4_greedy_refinement.svg)
 
-### 4. Baseline Open-Weights & 12-Run Synthetic Validation Scorecard
+### 4. End-to-End `torchao` Kernel Execution, EleutherAI `lm-eval`, Cross-Architecture & LoRA KL Repair (`v0.3`)
+
+* **Real `torchao` kernel execution (`published_torchao_e2e.json`, `torchao 0.12.0`):** Executing generated `torchao_recipe.py` scripts via portable `IntxWeightOnlyConfig` + `PerGroup(64)` on `Qwen2.5-0.5B-Instruct` achieves **94.4% (17/18)** at **4.75 bpw** (`168.73` PPL) vs **77.8% (14/18)** for Uniform INT4 (`182.47` PPL) and **5.6% (1/18)** for Uniform INT3 (`1763.42` PPL). At `4.00 bpw`, `quantprobe_multitier` cuts PPL (`273.08` vs `324.76`) while `torchao`'s asymmetric container mitigates `mse_multitier`'s collapse under simulated symmetric RTN (`61.1%` vs `44.4%`).
+* **EleutherAI `lm-evaluation-harness` & Cross-Architecture (`LlamaForCausalLM`, `published_lm_eval_cross_arch.json`):**
+  * **`Qwen2.5-0.5B-Instruct` (`arc_easy`, `winogrande`, `lambada_openai`, `limit=75`):** At **4.00 bpw**, `quantprobe_multitier` scores **54.7%** (`arc_easy` **62.7%**, `winogrande` **65.3%**, `lambada` **36.0%**, PPL `39.79`) vs **`mse_multitier` 45.3% (+9.4 pp)** — nearly matching Uniform INT4 (`55.6%`) in a smaller footprint — and reaches **56.0% at 4.75 bpw** (vs `56.9%` FP16).
+  * **`SmolLM2-135M-Instruct` (`LlamaForCausalLM`, `published_smollm2_135m_multitier.json`):** Top-4 causal faults again concentrate in attention projections (`L0.k_proj`, `L29.v_proj`, `L0.q_proj`, `L29.o_proj`; weight-MSE $\rho = 0.340$). `quantprobe_multitier` cuts `AURC-KL` **0.4523** vs `0.5724` `mse_multitier` vs `1.9217` binary (`33.3% vs 22.2%` at `4.25 bpw`) and reaches **36.7%** `lm-eval` mean score at `4.75 bpw` (`34.7%` Uniform INT4, `41.3%` FP16).
+* **Surgical LoRA KL-distillation repair (`published_qwen25_05b_lora_kl_repair.json`):** Adding `+0.012 bpw` (`241K` rank-8 FP32 LoRA parameters strictly on the top-16 `quantprobe` bottlenecks, distilled on `mixed(8 prose + 6 dev)`) on top of `quantprobe_multitier @ 4.00 bpw` halves held-out KL (**0.3743 → 0.1723**), cuts prose PPL (`306.28 → 279.47`), and lifts held-out task accuracy **33.3% (6/18) → 50.0% (9/18)** at **4.012 bpw**.
+
+### 5. Baseline Open-Weights & 12-Run Synthetic Validation Scorecard
 
 * **Open-weights binary sweeps (`published_real_summary.json`):** `quantprobe` leads `AURC-KL` in **4/4** runs (`0.0323` vs `0.0550` first/last at Qwen INT4; `0.5629` vs `3.9589` weight-MSE at Qwen INT3 RTN; `0.3155` vs `0.6054` first/last at Qwen INT3 AWQ; `0.5861` vs `1.1341` first/last at SmolLM2-135M INT3 RTN).
 * **Controlled 12-run synthetic scorecard (`benchmarks/synthetic_scorecard.py`):** **100% (9/9)** planted-fault Top-1 & Top-3 recall across outlier MLP, cascading attention, and calibration-shift regimes; **100% (9/9)** AURC-KL win rate over `first_last` (up to **30.9× lower KL**); **0%** false alarms on clean INT8 control (`AURC-KL <= 7.2e-6`).
@@ -76,14 +85,12 @@ On `Qwen2.5-0.5B INT4 RTN`, additive knapsack (`quantprobe`) dips from **88.9%**
 ### Installation
 
 ```bash
-git clone https://github.com/Faisal-Fayaz/quantprobe.git
-cd quantprobe
-python3 -m venv .venv
-source .venv/bin/activate
-pip install -e ".[all]"
+pip install quantprobe-llm
+# With optional HuggingFace, EleutherAI lm-eval, and torchao runtimes:
+pip install "quantprobe-llm[hf,eval,export]"
 ```
 
-*(Pure PyTorch workflows only require `pip install -e .`; HuggingFace model auditing uses `[hf]`.)*
+*(PyPI package name is `quantprobe-llm` to avoid colliding with an existing unrelated PyPI project; Python imports remain `import quantprobe` and the CLI remains `quantprobe`. From source: `pip install -e ".[all]"`.)*
 
 ### 1. Zero-Download Offline Demo & Interactive Dashboard
 
@@ -105,11 +112,13 @@ quantprobe audit \
   --export-dir runs/qwen_mt/recipes
 ```
 
-You can also export directly from any saved report or diff two saved runs:
+You can also export directly from any saved report, diff two saved runs, benchmark with EleutherAI `lm-eval`, or run surgical LoRA KL repair:
 
 ```bash
 quantprobe export runs/qwen_mt/results.json --target-bpw 4.0 --out runs/export
 quantprobe diff benchmarks/results/published_qwen25_05b_int3_awq.json runs/qwen_mt/results.json
+quantprobe benchmark --model Qwen/Qwen2.5-0.5B-Instruct --recipe-json runs/qwen_mt/results.json --tasks arc_easy,winogrande,lambada_openai --limit 100
+quantprobe repair-lora --model Qwen/Qwen2.5-0.5B-Instruct --bits 3 --top-k 16 --steps 56 --out runs/lora_repair
 ```
 
 Sample auto-generated output in [`benchmarks/results/recipes/qwen25_05b_multitier_400bpw/llama_quantize.sh`](benchmarks/results/recipes/qwen25_05b_multitier_400bpw/llama_quantize.sh):
@@ -149,7 +158,7 @@ See [`examples/quickstart.py`](examples/quickstart.py) for an offline PyTorch wa
 ## Reproducing Everything & Documentation
 
 ```bash
-# 1. Offline unit & integration tests (85 tests)
+# 1. Offline unit & integration tests (90 tests)
 pytest -v
 
 # 2. Controlled 12-run synthetic validation scorecard (~1 min)

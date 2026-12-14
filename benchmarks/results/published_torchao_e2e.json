@@ -1,0 +1,170 @@
+{
+  "torchao_version": "0.12.0",
+  "torch_version": "2.8.0+cu128",
+  "device": "cuda",
+  "gpu_name": "NVIDIA GeForce GTX 1650",
+  "model": "Qwen2.5-0.5B-Instruct",
+  "results": [
+    {
+      "condition": "fp16_reference",
+      "target_bpw": 16.0,
+      "task_pass_rate": 1.0,
+      "tasks_passed": 18,
+      "tasks_total": 18,
+      "heldout_prose_ppl": 123.81,
+      "eval_seconds": 19.45,
+      "peak_vram_mib": 1144.93,
+      "applied_tiers": {
+        "ref": 0
+      },
+      "passed_ids": [
+        "test_json_01",
+        "test_json_02",
+        "test_json_03",
+        "test_json_04",
+        "test_json_05",
+        "test_json_06",
+        "test_json_07",
+        "test_json_08",
+        "test_math_01",
+        "test_math_02",
+        "test_math_03",
+        "test_math_04",
+        "test_math_05",
+        "test_math_06",
+        "test_py_01",
+        "test_py_02",
+        "test_py_03",
+        "test_py_04"
+      ]
+    },
+    {
+      "condition": "torchao_uniform_int3",
+      "target_bpw": 3.25,
+      "task_pass_rate": 0.0556,
+      "tasks_passed": 1,
+      "tasks_total": 18,
+      "heldout_prose_ppl": 1763.42,
+      "eval_seconds": 49.96,
+      "peak_vram_mib": 973.64,
+      "applied_tiers": {
+        "ref": 0,
+        "int3": 168
+      },
+      "passed_ids": [
+        "test_py_01"
+      ]
+    },
+    {
+      "condition": "torchao_mse_multitier_4.00",
+      "target_bpw": 4.0,
+      "task_pass_rate": 0.6111,
+      "tasks_passed": 11,
+      "tasks_total": 18,
+      "heldout_prose_ppl": 324.76,
+      "eval_seconds": 43.1,
+      "peak_vram_mib": 974.47,
+      "applied_tiers": {
+        "from_generated_script": 1
+      },
+      "passed_ids": [
+        "test_json_02",
+        "test_json_03",
+        "test_json_04",
+        "test_json_05",
+        "test_json_07",
+        "test_math_01",
+        "test_math_02",
+        "test_math_04",
+        "test_py_01",
+        "test_py_02",
+        "test_py_04"
+      ]
+    },
+    {
+      "condition": "torchao_quantprobe_multitier_4.00",
+      "target_bpw": 4.0,
+      "task_pass_rate": 0.4444,
+      "tasks_passed": 8,
+      "tasks_total": 18,
+      "heldout_prose_ppl": 273.08,
+      "eval_seconds": 38.15,
+      "peak_vram_mib": 969.68,
+      "applied_tiers": {
+        "from_generated_script": 1
+      },
+      "passed_ids": [
+        "test_json_03",
+        "test_json_04",
+        "test_json_05",
+        "test_math_02",
+        "test_math_04",
+        "test_py_01",
+        "test_py_02",
+        "test_py_03"
+      ]
+    },
+    {
+      "condition": "torchao_uniform_int4",
+      "target_bpw": 4.25,
+      "task_pass_rate": 0.7778,
+      "tasks_passed": 14,
+      "tasks_total": 18,
+      "heldout_prose_ppl": 182.47,
+      "eval_seconds": 19.21,
+      "peak_vram_mib": 973.64,
+      "applied_tiers": {
+        "ref": 0,
+        "int4": 168
+      },
+      "passed_ids": [
+        "test_json_01",
+        "test_json_04",
+        "test_json_05",
+        "test_json_06",
+        "test_json_08",
+        "test_math_01",
+        "test_math_02",
+        "test_math_04",
+        "test_math_05",
+        "test_math_06",
+        "test_py_01",
+        "test_py_02",
+        "test_py_03",
+        "test_py_04"
+      ]
+    },
+    {
+      "condition": "torchao_quantprobe_multitier_4.75",
+      "target_bpw": 4.75,
+      "task_pass_rate": 0.9444,
+      "tasks_passed": 17,
+      "tasks_total": 18,
+      "heldout_prose_ppl": 168.73,
+      "eval_seconds": 21.48,
+      "peak_vram_mib": 973.64,
+      "applied_tiers": {
+        "from_generated_script": 1
+      },
+      "passed_ids": [
+        "test_json_01",
+        "test_json_02",
+        "test_json_03",
+        "test_json_04",
+        "test_json_05",
+        "test_json_06",
+        "test_json_08",
+        "test_math_01",
+        "test_math_02",
+        "test_math_03",
+        "test_math_04",
+        "test_math_05",
+        "test_math_06",
+        "test_py_01",
+        "test_py_02",
+        "test_py_03",
+        "test_py_04"
+      ]
+    }
+  ]
+}

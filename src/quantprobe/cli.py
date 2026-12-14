@@ -13,8 +13,18 @@ from rich.table import Table
 
 from .api import probe_model
 from .compare import compare_saved_reports, load_json_report
-from .export import export_all_recipes
-from .quantizers import QuantConfig
+from .distill import distill_quantized_repair, extract_lora_state_dict
+from .evals import (
+    evaluate_perplexity,
+    evaluate_structured_tasks,
+    get_builtin_corpus,
+    tokenize_task_pairs,
+    tokenize_texts,
+)
+from .export import export_all_recipes, resolve_precision_map_from_payload
+from .harness import compare_lm_eval_configurations, evaluate_with_lm_eval
+from .localize import localize_faults
+from .quantizers import QuantConfig, quantize_model
 from .report import generate_report
 from .synthetic import run_synthetic_demo
 
@@ -282,6 +292,158 @@ def _cmd_report(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_benchmark(args: argparse.Namespace) -> int:
+    try:
+        from transformers import AutoModelForCausalLM, AutoTokenizer
+    except ImportError as exc:
+        console.print(f"[red]Missing transformers (`pip install quantprobe-llm[hf]`): {exc}[/red]")
+        return 1
+
+    device = _resolve_device(args.device)
+    dtype = _resolve_dtype(args.dtype, device)
+    tasks = [t.strip() for t in args.tasks.split(",") if t.strip()]
+
+    console.print(f"[bold cyan]Loading {args.model}[/bold cyan] for lm-eval tasks={tasks}...")
+    tok = AutoTokenizer.from_pretrained(args.model)
+    model = AutoModelForCausalLM.from_pretrained(args.model, dtype=dtype).to(device).eval()
+
+    if args.recipe_json:
+        payload = load_json_report(args.recipe_json)
+        p_map, meta = resolve_precision_map_from_payload(
+            payload, strategy=args.strategy, target_bpw=args.target_bpw
+        )
+        qcfg = payload.get("quant_config", {})
+        cfg = QuantConfig(
+            bits=int(qcfg.get("bits", args.bits)),
+            group_size=int(qcfg.get("group_size", args.group_size)),
+            symmetric=bool(qcfg.get("symmetric", True)),
+            method=str(qcfg.get("method", "rtn")),
+        )
+        mpm = quantize_model(model, cfg)
+        all_mods = list(mpm.modules)
+        base_tier = f"int{cfg.bits}"
+        configs: dict[str, dict[str, str]] = {}
+        if args.include_fp16:
+            configs["fp16_reference"] = dict.fromkeys(all_mods, "ref")
+        configs[f"uniform_{base_tier}"] = dict.fromkeys(all_mods, base_tier)
+        configs[str(meta.get("strategy") or "quantprobe")] = p_map
+
+        rows = compare_lm_eval_configurations(
+            mpm,
+            tok,
+            configs,
+            tasks,
+            batch_size=args.batch_size,
+            limit=args.limit,
+            num_fewshot=args.num_fewshot,
+        )
+    else:
+        res = evaluate_with_lm_eval(
+            model,
+            tok,
+            tasks,
+            batch_size=args.batch_size,
+            limit=args.limit,
+            num_fewshot=args.num_fewshot,
+            device=device,
+        )
+        rows = [
+            {
+                "condition": "fp16_reference",
+                "effective_bpw": 16.0,
+                "mean_score": res["mean_score"],
+                "tasks": res["tasks"],
+            }
+        ]
+
+    t = Table(title=f"lm-evaluation-harness Results ({Path(args.model).name})")
+    t.add_column("Condition", style="cyan")
+    t.add_column("BPW", justify="right")
+    t.add_column("Mean Score", justify="right")
+    for tk in tasks:
+        t.add_column(tk, justify="right")
+    for r in rows:
+        task_vals = []
+        for tk in tasks:
+            m = r["tasks"].get(tk, {})
+            val = m.get("acc_norm") or m.get("acc") or m.get("exact_match")
+            task_vals.append(f"{val * 100:.1f}%" if val is not None else "-")
+        mean_str = f"{r['mean_score'] * 100:.1f}%" if r["mean_score"] is not None else "-"
+        t.add_row(r["condition"], f"{r['effective_bpw']:.2f}", mean_str, *task_vals)
+    console.print(t)
+
+    if args.out:
+        out_path = Path(args.out)
+        out_path.parent.mkdir(parents=True, exist_ok=True)
+        out_path.write_text(
+            json.dumps({"model": args.model, "results": rows}, indent=2), encoding="utf-8"
+        )
+        console.print(f"[green]Saved benchmark JSON:[/green] {out_path}")
+    return 0
+
+
+def _cmd_repair_lora(args: argparse.Namespace) -> int:
+    try:
+        from transformers import AutoModelForCausalLM, AutoTokenizer
+    except ImportError as exc:
+        console.print(f"[red]Missing transformers (`pip install quantprobe-llm[hf]`): {exc}[/red]")
+        return 1
+
+    device = _resolve_device(args.device)
+    dtype = _resolve_dtype(args.dtype, device)
+    console.print(f"[bold cyan]Loading {args.model}[/bold cyan] for surgical LoRA KL repair...")
+    tok = AutoTokenizer.from_pretrained(args.model)
+    model = AutoModelForCausalLM.from_pretrained(args.model, dtype=dtype).to(device).eval()
+
+    corpus = get_builtin_corpus()
+    dev_batches = tokenize_task_pairs(tok, corpus["localization_dev"], device=device, batch_size=2)
+    h_prose = tokenize_texts(tok, corpus["heldout_prose"], device=device, batch_size=4)
+
+    cfg = QuantConfig(
+        bits=args.bits, group_size=args.group_size, symmetric=True, method=args.method
+    )
+    mpm = quantize_model(model, cfg, offload_ref_to_cpu=(device.type == "cuda"))
+    loc = localize_faults(mpm, dev_batches, method=args.loc_method, also_compute_taylor=False)
+    rep = distill_quantized_repair(
+        mpm,
+        loc,
+        dev_batches,
+        top_k=args.top_k,
+        rank=args.rank,
+        alpha=args.alpha,
+        steps=args.steps,
+        lr=args.lr,
+    )
+    tasks = evaluate_structured_tasks(
+        mpm.model, tok, corpus["heldout_test"], device=device, max_new_tokens=160, batch_size=6
+    )
+    ppl = evaluate_perplexity(mpm.model, h_prose)
+
+    console.print(
+        f"[bold green]LoRA KL Repair complete:[/bold green] dev KL {rep.dev_kl_before:.4f} -> "
+        f"{rep.dev_kl_after:.4f} | +{rep.extra_bpw:.4f} bpw | "
+        f"held-out task={tasks['pass_rate'] * 100:.1f}% ({tasks['passed']}/{tasks['total']}) | ppl={ppl:.1f}"
+    )
+
+    out_dir = Path(args.out)
+    out_dir.mkdir(parents=True, exist_ok=True)
+    summary = {
+        "model": args.model,
+        "quant_config": cfg.to_dict(),
+        "distillation": rep.to_dict(),
+        "heldout_task_pass_rate": round(float(tasks["pass_rate"]), 4),
+        "heldout_tasks_passed": int(tasks["passed"]),
+        "heldout_tasks_total": int(tasks["total"]),
+        "heldout_prose_ppl": round(float(ppl), 2),
+    }
+    (out_dir / "lora_repair_summary.json").write_text(
+        json.dumps(summary, indent=2), encoding="utf-8"
+    )
+    torch.save(extract_lora_state_dict(mpm.model), out_dir / "lora_repair_adapters.pt")
+    console.print(f"[green]Saved LoRA adapters & summary in:[/green] {out_dir}")
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="quantprobe",
@@ -369,6 +531,49 @@ def build_parser() -> argparse.ArgumentParser:
     p_rep.add_argument("input_json")
     p_rep.add_argument("--out", default=None)
     p_rep.set_defaults(func=_cmd_report)
+
+    p_bench = sub.add_parser(
+        "benchmark",
+        help="Run standardized EleutherAI lm-eval benchmarks comparing uniform vs quantprobe recipes",
+    )
+    p_bench.add_argument("--model", required=True)
+    p_bench.add_argument("--tasks", default="arc_easy,piqa")
+    p_bench.add_argument("--recipe-json", default=None)
+    p_bench.add_argument("--strategy", default=None)
+    p_bench.add_argument("--target-bpw", type=float, default=None)
+    p_bench.add_argument("--bits", type=int, default=4, choices=[2, 3, 4, 8])
+    p_bench.add_argument("--group-size", type=int, default=64)
+    p_bench.add_argument("--include-fp16", action="store_true")
+    p_bench.add_argument("--limit", type=int, default=None)
+    p_bench.add_argument("--num-fewshot", type=int, default=None)
+    p_bench.add_argument("--batch-size", type=int, default=8)
+    p_bench.add_argument("--device", default="auto", choices=["auto", "cpu", "cuda"])
+    p_bench.add_argument("--dtype", default="auto")
+    p_bench.add_argument("--out", default=None)
+    p_bench.set_defaults(func=_cmd_benchmark)
+
+    p_lora = sub.add_parser(
+        "repair-lora",
+        help="Attach and KL-distill lightweight FP32 LoRA adapters strictly on localized bottlenecks",
+    )
+    p_lora.add_argument("--model", required=True)
+    p_lora.add_argument("--bits", type=int, default=3, choices=[2, 3, 4, 8])
+    p_lora.add_argument("--group-size", type=int, default=64)
+    p_lora.add_argument("--method", default="rtn", choices=["rtn", "awq"])
+    p_lora.add_argument(
+        "--loc-method",
+        default="layer_rescue",
+        choices=["taylor", "causal_fault", "causal_rescue", "layer_rescue"],
+    )
+    p_lora.add_argument("--top-k", type=int, default=12)
+    p_lora.add_argument("--rank", type=int, default=8)
+    p_lora.add_argument("--alpha", type=float, default=16.0)
+    p_lora.add_argument("--steps", type=int, default=48)
+    p_lora.add_argument("--lr", type=float, default=1.5e-3)
+    p_lora.add_argument("--device", default="auto", choices=["auto", "cpu", "cuda"])
+    p_lora.add_argument("--dtype", default="auto")
+    p_lora.add_argument("--out", default="runs/lora_repair")
+    p_lora.set_defaults(func=_cmd_repair_lora)
 
     return parser
 

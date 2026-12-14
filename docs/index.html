@@ -123,13 +123,13 @@
 <body>
 <div class="wrap">
   <section class="hero">
-    <div class="eyebrow">quantprobe v0.2.0 &middot; Mechanistic Quantization Diagnostics</div>
+    <div class="eyebrow">quantprobe v0.3.0 &middot; Mechanistic Quantization Diagnostics</div>
     <h1>Aggregate perplexity hides capability collapse.</h1>
     <p class="lead">
       <strong>quantprobe</strong> pinpoints which quantized linear weights break downstream structured tasks
       (JSON schemas, multi-step arithmetic, Python synthesis), solves the minimal multi-tier precision plan
-      (<code>INT3 / INT4 / INT8 / FP16</code>) under a byte budget, and exports runnable
-      <code>llama.cpp --tensor-type</code>, <code>torchao</code>, and <code>llm-compressor</code> recipes—all reproducible on a 4 GB consumer GPU.
+      (<code>INT3 / INT4 / INT8 / FP16</code>) under a byte budget, repairs bottlenecks via targeted LoRA KL distillation,
+      and runs live via <code>torchao</code> kernels, EleutherAI <code>lm-eval</code>, and <code>llama.cpp --tensor-type</code>&mdash;reproducible on a 4 GB consumer GPU.
     </p>
     <div class="cta-row">
       <a class="btn primary" href="report_multitier.html">Open Multi-Tier Dashboard</a>
@@ -160,6 +160,11 @@
       <div class="card-label">Coupled Greedy Anti-Dip</div>
       <div class="card-val">88.9% (-1.28b)</div>
       <div class="card-sub">Resolves additive 15% INT4 dip (66.7% &rarr; 88.9%) and halts at 4.72 bpw</div>
+    </div>
+    <div class="card">
+      <div class="card-label">Live torchao &amp; lm-eval</div>
+      <div class="card-val">94.4% / +9.4 pp</div>
+      <div class="card-sub">94.4% real torchao tasks @ 4.75b; 54.7% vs 45.3% lm-eval mean @ 4.00b</div>
     </div>
   </section>
 
@@ -213,12 +218,59 @@
   </div>
 
   <section class="panel">
+    <h2>Live Runtime Verification, Standardized <code>lm-eval</code> &amp; Surgical LoRA Repair (v0.3)</h2>
+    <p>Beyond internal simulation, v0.3 executes exported recipes directly via <code>torchao</code> kernels, benchmarks <code>Qwen2.5-0.5B</code> and <code>SmolLM2-135M</code> (<code>LlamaForCausalLM</code>) on EleutherAI <code>lm-eval</code>, and pairs multi-tier allocation with +0.012 bpw FP32 LoRA KL distillation.</p>
+    <table>
+      <thead>
+        <tr>
+          <th>Evaluation Suite</th>
+          <th>Comparison</th>
+          <th class="num">Baseline</th>
+          <th class="num">quantprobe</th>
+          <th>Key Result</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>Real <code>torchao 0.12.0</code> (Qwen2.5-0.5B)</td>
+          <td>Uniform INT4 (4.25b) vs Multi-Tier (4.75b)</td>
+          <td class="num">77.8% (14/18)</td>
+          <td class="num">94.4% (17/18)</td>
+          <td>PPL 182.47 &rarr; 168.73 via exported <code>torchao_recipe.py</code></td>
+        </tr>
+        <tr>
+          <td>EleutherAI <code>lm-eval</code> (Qwen2.5-0.5B)</td>
+          <td><code>mse_multitier</code> vs <code>quantprobe</code> @ 4.00b</td>
+          <td class="num">45.3% mean</td>
+          <td class="num">54.7% mean</td>
+          <td>+9.4 pp across <code>arc_easy</code>, <code>winogrande</code>, <code>lambada</code></td>
+        </tr>
+        <tr>
+          <td>Cross-Arch <code>SmolLM2-135M</code> (Llama)</td>
+          <td><code>mse_multitier</code> vs <code>quantprobe</code> (3.5&ndash;4.75b)</td>
+          <td class="num">0.5724 AURC-KL</td>
+          <td class="num">0.4523 AURC-KL</td>
+          <td>Top-4 faults all attention projections; 33.3% vs 22.2% @ 4.25b</td>
+        </tr>
+        <tr>
+          <td>Surgical LoRA KL Repair (Qwen2.5-0.5B)</td>
+          <td>4.00b base vs +0.012b top-16 LoRA KL</td>
+          <td class="num">33.3% (6/18)</td>
+          <td class="num">50.0% (9/18)</td>
+          <td>Held-out KL halved (0.3743 &rarr; 0.1723) below INT4 size</td>
+        </tr>
+      </tbody>
+    </table>
+  </section>
+
+  <section class="panel">
     <h2>Quick Reproduction &amp; Export</h2>
-    <p>All 85 tests run offline on CPU or GPU; real-model ablations peak at &le; 2.99 GiB VRAM on a 4 GB GTX 1650.</p>
-    <pre>pip install -e ".[all]"
+    <p>All 90 tests run offline on CPU or GPU; real-model ablations peak at &le; 2.99 GiB VRAM on a 4 GB GTX 1650.</p>
+    <pre>pip install "quantprobe-llm[hf,eval,export]"
 quantprobe demo --scenario outlier_mlp_bottleneck --out runs/demo
 quantprobe audit --model Qwen/Qwen2.5-0.5B-Instruct --bits 3 --method awq --calibration-domain mixed --multi-tier --out runs/qwen_mt
-quantprobe export runs/qwen_mt/results.json --target-bpw 4.0 --out runs/recipes</pre>
+quantprobe benchmark --model Qwen/Qwen2.5-0.5B-Instruct --recipe-json runs/qwen_mt/results.json --tasks arc_easy,winogrande,lambada_openai --limit 75
+quantprobe repair-lora --model Qwen/Qwen2.5-0.5B-Instruct --bits 3 --top-k 16 --steps 56 --out runs/lora_repair</pre>
   </section>
 </div>
 </body>

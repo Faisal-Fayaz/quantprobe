@@ -1,6 +1,6 @@
 # Mechanistic Quantization Fault Localization and Surgical Mixed-Precision Repair
 
-**Technical Report — `quantprobe` v0.2.0**  
+**Technical Report — `quantprobe` v0.3.0**  
 *Faisal Fayaz · December 2026*
 
 ---
@@ -61,9 +61,11 @@ Two empirical discoveries govern its design:
 
 When module perturbations couple non-additively, 0–1 knapsack can pick modules that help individually under uniform quantization yet interact destructively in combination. `select_greedy_dev_refined()` (`src/quantprobe/optimize.py`) greedily evaluates the top-$k$ sensitivity/MB remaining candidates on `dev_batches` at each step, halting immediately if no candidate produces strictly positive dev KL reduction ($\Delta\text{KL} / \Delta\text{MB} > 0$).
 
-### 2.5 Deployment Exporters & Checkpoint Diffing
+### 2.5 Deployment Exporters, Harness Integration, & LoRA KL Repair
 
-- **`src/quantprobe/export.py`**: Translates HF (`model.layers.i.self_attn.{q,k,v,o}_proj`, `mlp.{gate,up,down}_proj`, `lm_head`) and GPT-2 names to GGUF (`blk.i.attn_v.weight`, `blk.i.ffn_down.weight`, `output.weight`) via `hf_to_gguf_tensor_name()`, emitting `llama_quantize.sh` (`--tensor-type`), `torchao_recipe.py` (`Int8WeightOnlyConfig` / `Int4WeightOnlyConfig`), and `quantprobe_recipe.json` (`llm-compressor` ignore/scheme overrides).
+- **`src/quantprobe/export.py`**: Translates HF (`model.layers.i.self_attn.{q,k,v,o}_proj`, `mlp.{gate,up,down}_proj`, `lm_head`) and GPT-2 names to GGUF (`blk.i.attn_v.weight`, `blk.i.ffn_down.weight`, `output.weight`) via `hf_to_gguf_tensor_name()`, emitting `llama_quantize.sh` (`--tensor-type`), portable multi-tier `torchao_recipe.py` (`IntxWeightOnlyConfig` across `INT2/INT3/INT4/INT8/FP16` with `PerGroup`/`PerAxis` fallback + `apply_torchao_precision_map()`), `quantprobe_recipe.json` (`llm-compressor` ignore/scheme overrides), and HuggingFace deployment metadata (`quantprobe_hf_config.json` + `MODEL_CARD_SNIPPET.md`).
+- **`src/quantprobe/harness.py`**: Wraps in-memory quantized or mixed-precision models directly into EleutherAI `lm_eval` (`evaluate_with_lm_eval`, `compare_lm_eval_configurations`, CLI `quantprobe benchmark`) using `cached_eval()` without reloading checkpoints.
+- **`src/quantprobe/distill.py`**: Installs frozen-base FP32 low-rank adapters (`LoRALinearRepair`) strictly on the top-$k$ localized bottlenecks (`distill_quantized_repair`, CLI `quantprobe repair-lora`), caching teacher logits on CPU to train within 4 GB VRAM using mixed prose+dev KL distillation.
 - **`src/quantprobe/compare.py`**: `compare_saved_reports()` and `compare_live_configurations()` quantify KL, perplexity, BPW, Spearman rank shifts, and exact task-by-task `recovered` / `regressed` transitions.
 
 ---
@@ -159,14 +161,53 @@ At 15% FP16 (`6.00 bpw`), additive knapsack recovers enough mid-ranked modules t
 
 ---
 
+### 5.4 Cross-Runtime Verification, Standardized `lm-eval`, and LoRA KL Repair (`v0.3`)
+
+#### Real `torchao` Kernel Execution (`published_torchao_e2e.json`)
+Executed directly from `quantprobe`-generated `torchao_recipe.py` scripts via `torchao 0.12.0` (`IntxWeightOnlyConfig`, `PerGroup(64)`) on `Qwen2.5-0.5B-Instruct` (NVIDIA GTX 1650 CUDA, `float16`):
+
+| Condition | Target BPW | Task Pass Rate ↑ | Held-Out Prose PPL ↓ | Peak VRAM (MiB) |
+| --- | ---: | ---: | ---: | ---: |
+| `fp16_reference` | 16.00 | 100.0% (18/18) | 123.81 | 1144.9 |
+| `torchao_uniform_int3` | 3.25 | 5.6% (1/18) | 1763.42 | 973.6 |
+| `torchao_mse_multitier_4.00` | 4.00 | 61.1% (11/18) | 324.76 | 974.5 |
+| `torchao_quantprobe_multitier_4.00` | 4.00 | 44.4% (8/18) | **273.08** | **969.7** |
+| `torchao_uniform_int4` | 4.25 | 77.8% (14/18) | 182.47 | 973.6 |
+| **`torchao_quantprobe_multitier_4.75`** | **4.75** | **94.4% (17/18)** | **168.73** | **973.6** |
+
+Notably, `torchao_quantprobe_multitier_4.75` (`87.5% int4 / 12.5% int8`) recovers **17/18 (94.4%)** tasks using real `torchao` kernels (+16.6 pp over Uniform INT4 at `168.73` vs `182.47` PPL). At `4.00 bpw`, `quantprobe_multitier` achieves lower held-out PPL (`273.08` vs `324.76`) while `torchao`'s asymmetric `QDQLayout` container avoids the repetition loops seen under strict symmetric simulated RTN on `mse_multitier_4.00`.
+
+#### Cross-Architecture Study & EleutherAI `lm-evaluation-harness` (`published_smollm2_135m_multitier.json`, `published_lm_eval_cross_arch.json`)
+- **Cross-architecture structured sweep (`SmolLM2-135M-Instruct`, `LlamaForCausalLM`):** Top-4 causal faults are again attention projections (`L0.k_proj`, `L29.v_proj`, `L0.q_proj`, `L29.o_proj`; weight-MSE Spearman $\rho = 0.340$). Across `3.50–4.75 bpw`, `quantprobe_multitier` reduces `AURC-KL` cleanly (`0.4523` vs `0.5724` `mse_multitier` vs `1.9217` `quantprobe_binary`) and leads task recovery at `4.25 bpw` (**33.3% vs 22.2%**) and `4.75 bpw` (**27.8% vs 22.2%**).
+- **EleutherAI `lm-eval` (`arc_easy`, `winogrande`, `lambada_openai`; `limit=75` on Qwen2.5-0.5B, `limit=100` on SmolLM2-135M):** On `Qwen2.5-0.5B-Instruct` at **`4.00 bpw`**, `quantprobe_multitier` achieves **54.7% mean score** (`arc_easy` `62.7%`, `winogrande` `65.3%`, `lambada` `36.0%`, PPL `39.79`) vs **`45.3%` for `mse_multitier`** (**+9.4 pp**), nearly matching Uniform INT4 (`55.6%`) while smaller, and reaches **`56.0%` at `4.75 bpw`** (vs `56.9%` FP16). On `SmolLM2-135M-Instruct`, `quantprobe_multitier @ 4.75 bpw` scores **36.7%** (vs `34.7%` Uniform INT4, `41.3%` FP16; `lambada` PPL `74.24` vs `118.16`), whereas at `4.00 bpw` `arc_easy` favors `quantprobe_multitier` (`36.0% vs 33.0%`) while `lambada_openai` favors `mse_multitier` (`19.0% vs 11.0%`, mean `36.0% vs 33.3%`).
+
+#### Surgical LoRA KL-Distillation Repair (`published_qwen25_05b_lora_kl_repair.json`)
+Distilling rank-8 FP32 adapters over `mixed(8 prose + 6 dev)` inputs on `Qwen2.5-0.5B-Instruct` (56 steps, zero held-out data):
+
+| Condition | Base BPW | Extra BPW | Effective BPW | Held-Out KL ↓ | Prose PPL ↓ | Task Pass ↑ |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| `uniform_int3_baseline` | 3.250 | 0.0000 | 3.250 | 8.2349 | 2871.17 | 0.0% (0/18) |
+| `int3_lora_kl_top16_mse` | 3.250 | +0.0067 | 3.257 | 5.2700 | 1444.63 | 0.0% (0/18) |
+| `int3_lora_kl_top16_quantprobe` | 3.250 | +0.0119 | 3.262 | **3.4851** | **1319.51** | 0.0% (0/18) |
+| `quantprobe_multitier_4.00_base` | 4.000 | 0.0000 | 4.000 | 0.3743 | 306.28 | 33.3% (6/18) |
+| **`quantprobe_multitier_4.00_plus_lora`** | **4.000** | **+0.0119** | **4.012** | **0.1723** | **279.47** | **50.0% (9/18)** |
+
+Adding just `+0.012 bpw` (`241K` params) over `quantprobe_multitier @ 4.00 bpw` halves held-out KL (`0.3743 -> 0.1723`) and lifts task accuracy **+16.7 pp (`33.3% -> 50.0%`)** while staying under Uniform INT4 (`4.250 bpw`). On bare Uniform INT3, targeting `quantprobe` modules outperforms targeting highest weight-MSE modules (`3.4851 vs 5.2700` KL), while showing that catastrophic INT3 layers still benefit from multi-tier structural allocation prior to LoRA refinement.
+
+---
+
 ## 6. Limitations & Reproducibility
 
-* **Execution Engine:** `SwitchableQuantLinear` demonstrates exact physical bit-packing (`uint8` codes + `fp16` group metadata) and runs fast cached evals via transient dequantization, leaving fused INT3/INT4/INT8/FP16 GEMM CUDA kernel dispatch to external runtimes via `quantprobe export`.
-* **Dev Set Requirements for Greedy Lookahead & AWQ Mixing:** Domain-matched AWQ and greedy early stopping assume a tiny representative dev probe (`localization_dev`) separate from final evaluation (`heldout_test`).
-* **Model & Benchmark Scale:** Experiments focus on locally verifiable 0.135B–0.5B instruct models within a 4 GB consumer GPU ceiling; scaling to 7B+ checkpoints with `--offload-ref` and `--loc-method layer_rescue` uses the exact same API and CLI flags.
+* **Execution & Kernels:** `SwitchableQuantLinear` verifies exact bit-packed memory footprints (`uint8` codes + `fp16` group metadata) and runs fast cached evals; live execution verification is provided for portable `torchao` kernels (`apply_torchao_precision_map`), while `llama.cpp` GGUF and `llm-compressor` vLLM artifacts export runnable flags/configs.
+* **Dev Set Requirements for Lookahead, AWQ Mixing & LoRA KL Repair:** Domain-matched AWQ, greedy refinement, and mixed-batch LoRA distillation assume a small representative calibration/dev split strictly disjoint from `heldout_test`.
+* **Model & Benchmark Scale:** Experiments focus on locally verifiable 0.135B–0.5B instruct models within a 4 GB consumer GPU ceiling; scaling to 3B–7B checkpoints via `benchmarks/scale_benchmark.py` and `--offload-ref` uses the same API and CLI flags.
 
 ### Reproducibility Manifest
 
+- [`published_torchao_e2e.json`](../benchmarks/results/published_torchao_e2e.json)
+- [`published_lm_eval_cross_arch.json`](../benchmarks/results/published_lm_eval_cross_arch.json)
+- [`published_smollm2_135m_multitier.json`](../benchmarks/results/published_smollm2_135m_multitier.json)
+- [`published_qwen25_05b_lora_kl_repair.json`](../benchmarks/results/published_qwen25_05b_lora_kl_repair.json)
 - [`published_flagship_ablation_summary.json`](../benchmarks/results/published_flagship_ablation_summary.json)
 - [`published_qwen25_05b_multitier_ablation.json`](../benchmarks/results/published_qwen25_05b_multitier_ablation.json)
 - [`published_qwen25_05b_domain_awq.json`](../benchmarks/results/published_qwen25_05b_domain_awq.json)
