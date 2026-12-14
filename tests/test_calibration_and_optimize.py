@@ -32,9 +32,9 @@ def test_audit_calibration_shift_detects_domain_mismatch() -> None:
 
 def test_knapsack_and_baselines_respect_byte_budgets() -> None:
     model, _, dev_batches, test_batches = train_synthetic_model(
-        seed=7, steps=150, fault_mode="outlier_mlp_bottleneck"
+        seed=7, steps=150, fault_mode="cascade_attention_fragility"
     )
-    mpm = quantize_model(model, QuantConfig(bits=3, group_size=64))
+    mpm = quantize_model(model, QuantConfig(bits=4, group_size=64))
     loc = localize_faults(mpm, dev_batches, method="causal_rescue", also_compute_taylor=False)
 
     total_extra = sum(m.extra_fp16_bytes for m in loc.modules)
@@ -66,6 +66,7 @@ def test_knapsack_and_baselines_respect_byte_budgets() -> None:
     )
     qp_1 = next(p for p in opt.points if p.strategy == "quantprobe" and p.target_keep_ratio == 1.0)
     assert qp_1.heldout_kl <= qp_0.heldout_kl + 1e-6
+    assert qp_20.heldout_kl < qp_0.heldout_kl
     assert (qp_20.task_pass_rate or 0.0) >= (qp_0.task_pass_rate or 0.0)
 
 
