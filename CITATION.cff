@@ -2,8 +2,8 @@ cff-version: 1.2.0
 message: "If you use quantprobe in your research or engineering workflow, please cite it as below."
 type: software
 title: "quantprobe: Mechanistic Quantization Fault Localization and Multi-Tier Mixed-Precision Repair"
-version: 0.3.0
-date-released: "2026-12-14"
+version: 0.3.1
+date-released: "2026-12-16"
 license: MIT
 repository-code: "https://github.com/Faisal-Fayaz/quantprobe"
 url: "https://Faisal-Fayaz.github.io/quantprobe/"

@@ -103,15 +103,19 @@ def main() -> int:
     parser = argparse.ArgumentParser(description="Verify quantprobe recipes live in torchao.")
     parser.add_argument(
         "--model",
-        default="/home/faisal/projects/ferrule/models/Qwen2.5-0.5B-Instruct",
+        default="Qwen/Qwen2.5-0.5B-Instruct",
     )
     parser.add_argument(
         "--ablation-json",
-        default="/home/faisal/projects/quantprobe/benchmarks/results/published_qwen25_05b_multitier_ablation.json",
+        default=str(
+            Path(__file__).resolve().parent
+            / "results"
+            / "published_qwen25_05b_multitier_ablation.json"
+        ),
     )
     parser.add_argument(
         "--out",
-        default="/home/faisal/projects/quantprobe/benchmarks/results/published_torchao_e2e.json",
+        default=str(Path(__file__).resolve().parent / "results" / "published_torchao_e2e.json"),
     )
     parser.add_argument("--device", default="cuda" if torch.cuda.is_available() else "cpu")
     args = parser.parse_args()

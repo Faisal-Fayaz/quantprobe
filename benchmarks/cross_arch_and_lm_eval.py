@@ -44,17 +44,19 @@ def main() -> int:
     parser = argparse.ArgumentParser(description="Cross-arch and lm-eval benchmark runner.")
     parser.add_argument("--smol-limit", type=int, default=100)
     parser.add_argument("--qwen-limit", type=int, default=75)
+    parser.add_argument("--smol-model", default="HuggingFaceTB/SmolLM2-135M-Instruct")
+    parser.add_argument("--qwen-model", default="Qwen/Qwen2.5-0.5B-Instruct")
     parser.add_argument("--rerun-smollm2-probe", action="store_true")
     args = parser.parse_args()
 
     t0 = time.perf_counter()
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     dtype = torch.float16 if device.type == "cuda" else torch.float32
-    results_dir = Path("/home/faisal/projects/quantprobe/benchmarks/results")
+    results_dir = Path(__file__).resolve().parent / "results"
     results_dir.mkdir(parents=True, exist_ok=True)
     smol_out = results_dir / "published_smollm2_135m_multitier.json"
 
-    smol_path = "/home/faisal/projects/ferrule/models/SmolLM2-135M-Instruct"
+    smol_path = args.smol_model
     smol_tok = AutoTokenizer.from_pretrained(smol_path)
     if args.rerun_smollm2_probe or not smol_out.exists():
         print("=== [1/2] SmolLM2-135M-Instruct (LlamaForCausalLM) Multi-Tier Study ===")
@@ -116,7 +118,7 @@ def main() -> int:
     print(f"Saved partial SmolLM2 lm-eval results -> {lmeval_out}")
 
     print("\n=== [2/2] Qwen2.5-0.5B-Instruct (Qwen2ForCausalLM) lm-eval Comparison ===")
-    qwen_path = "/home/faisal/projects/ferrule/models/Qwen2.5-0.5B-Instruct"
+    qwen_path = args.qwen_model
     qwen_ablation = json.loads(
         (results_dir / "published_qwen25_05b_multitier_ablation.json").read_text(encoding="utf-8")
     )

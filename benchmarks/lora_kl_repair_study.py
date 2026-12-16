@@ -40,14 +40,14 @@ def main() -> int:
     import argparse
 
     parser = argparse.ArgumentParser()
+    parser.add_argument("--model", default="Qwen/Qwen2.5-0.5B-Instruct")
     parser.add_argument("--only-multitier", action="store_true")
     args = parser.parse_args()
 
     t0 = time.perf_counter()
-    model_path = "/home/faisal/projects/ferrule/models/Qwen2.5-0.5B-Instruct"
-    ablation_path = Path(
-        "/home/faisal/projects/quantprobe/benchmarks/results/published_qwen25_05b_multitier_ablation.json"
-    )
+    model_path = args.model
+    results_dir = Path(__file__).resolve().parent / "results"
+    ablation_path = results_dir / "published_qwen25_05b_multitier_ablation.json"
     ablation = json.loads(ablation_path.read_text(encoding="utf-8"))
     loc_modules = ablation["localization"]["modules"]
     qp_top16 = [m["name"] for m in loc_modules[:16]]
@@ -103,9 +103,7 @@ def main() -> int:
             "passed_ids": [r["task_id"] for r in t_eval["results"] if r["passed"]],
         }
 
-    out_path = Path(
-        "/home/faisal/projects/quantprobe/benchmarks/results/published_qwen25_05b_lora_kl_repair.json"
-    )
+    out_path = results_dir / "published_qwen25_05b_lora_kl_repair.json"
     results: list[dict[str, Any]] = []
     int3_map = dict.fromkeys(all_mods, "int3")
 

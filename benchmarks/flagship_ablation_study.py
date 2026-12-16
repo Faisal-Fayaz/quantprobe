@@ -30,7 +30,7 @@ from quantprobe import (
 from quantprobe.evals import tokenize_task_pairs, tokenize_texts
 from quantprobe.optimize import estimate_tier_kl_recovery
 
-DEFAULT_MODEL = "/home/faisal/projects/ferrule/models/Qwen2.5-0.5B-Instruct"
+DEFAULT_MODEL = "Qwen/Qwen2.5-0.5B-Instruct"
 
 
 def _clear_cuda() -> None:

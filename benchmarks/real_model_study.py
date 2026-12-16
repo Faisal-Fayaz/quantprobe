@@ -151,7 +151,7 @@ def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument(
         "--models-root",
-        default="/home/faisal/projects/ferrule/models",
+        default="./models",
     )
     parser.add_argument(
         "--out-dir",
